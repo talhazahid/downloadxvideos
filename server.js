@@ -1,0 +1,658 @@
+const express = require('express');
+const cors = require('cors');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
+const { exec } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const { v4: uuidv4 } = require('uuid');
+const util = require('util');
+const winston = require('winston'); // Add for better logging
+require('dotenv').config();
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+const execAsync = util.promisify(exec);
+
+// Setup logging
+const logger = winston.createLogger({
+    level: 'info',
+    format: winston.format.combine(
+        winston.format.timestamp(),
+        winston.format.errors({ stack: true }),
+        winston.format.json()
+    ),
+    transports: [
+        new winston.transports.File({ filename: 'error.log', level: 'error' }),
+        new winston.transports.File({ filename: 'combined.log' }),
+        new winston.transports.Console({
+            format: winston.format.simple()
+        })
+    ]
+});
+
+// Create downloads directory if it doesn't exist
+const downloadsDir = path.join(__dirname, 'downloads');
+if (!fs.existsSync(downloadsDir)) {
+    fs.mkdirSync(downloadsDir, { recursive: true });
+}
+
+// Cleanup old files on startup (older than 2 hours)
+function cleanupOldFiles() {
+    try {
+        const files = fs.readdirSync(downloadsDir);
+        const now = Date.now();
+        files.forEach(file => {
+            const filePath = path.join(downloadsDir, file);
+            const stats = fs.statSync(filePath);
+            if (now - stats.mtime.getTime() > 2 * 60 * 60 * 1000) { // 2 hours
+                fs.unlinkSync(filePath);
+                logger.info(`Cleaned up old file: ${file}`);
+            }
+        });
+    } catch (error) {
+        logger.error('Error during cleanup:', error);
+    }
+}
+cleanupOldFiles();
+
+// Enhanced middleware
+app.use(helmet({
+    contentSecurityPolicy: {
+        directives: {
+            defaultSrc: ["'self'"],
+            styleSrc: ["'self'", "'unsafe-inline'", 'https://cdnjs.cloudflare.com'],
+            scriptSrc: ["'self'", 'https://unpkg.com', 'https://cdnjs.cloudflare.com'],
+            imgSrc: ["'self'", 'data:', 'https:'],
+            connectSrc: ["'self'", 'https:'],
+        },
+    },
+}));
+
+app.use(cors({
+    origin: process.env.NODE_ENV === 'production' ? 'https://yourdomain.com' : true,
+    credentials: true
+}));
+
+app.use(express.json({ limit: '10mb' })); // Reduced limit for security
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+
+// Enhanced rate limiting
+const apiLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 50, // Reduced for production
+    message: { error: 'Too many requests from this IP, please try again later.' },
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (req, res) => {
+        logger.warn(`Rate limit exceeded for IP: ${req.ip}`);
+        res.status(429).json({ error: 'Too many requests. Please wait 15 minutes.' });
+    }
+});
+
+const downloadLimiter = rateLimit({
+    windowMs: 1 * 60 * 1000, // 1 minute per download
+    max: 1, // One download per minute per IP
+    message: { error: 'Downloads are rate limited to prevent abuse.' },
+    skip: (req) => req.path !== '/api/video/download' // Apply only to downloads
+});
+
+app.use('/api', apiLimiter);
+app.use('/api/video/download', downloadLimiter);
+
+// Rate limiting
+const limiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 100, // limit each IP to 100 requests per windowMs
+    message: 'Too many requests from this IP, please try again later.'
+});
+app.use('/api', limiter);
+
+// Serve static files with security
+app.use(express.static(__dirname, {
+    index: false,
+    maxAge: '1d',
+    etag: false
+}));
+
+// Block access to sensitive files
+app.use('/downloads', (req, res, next) => {
+    res.status(403).json({ error: 'Direct access to downloads forbidden' });
+});
+
+// Enhanced yt-dlp check
+async function checkYtDlp() {
+    try {
+        const { stdout } = await execAsync('yt-dlp --version');
+        const version = stdout.trim();
+        if (version && /^\d+\.\d+\.\d+/.test(version)) {
+            logger.info(`yt-dlp version: ${version}`);
+            return { installed: true, version };
+        }
+        return { installed: false, version: null };
+    } catch (error) {
+        logger.warn('yt-dlp check failed:', error.message);
+        return { installed: false, version: null };
+    }
+}
+
+// Enhanced URL validation
+function validateUrl(url) {
+    try {
+        const parsed = new URL(url);
+        if (!['http:', 'https:'].includes(parsed.protocol)) {
+            return { valid: false, error: 'URL must be HTTP or HTTPS' };
+        }
+        if (parsed.hostname.includes('localhost') || parsed.hostname === '127.0.0.1') {
+            return { valid: false, error: 'Localhost URLs not allowed' };
+        }
+        if (url.length > 2000) {
+            return { valid: false, error: 'URL too long' };
+        }
+        return { valid: true };
+    } catch {
+        return { valid: false, error: 'Invalid URL format' };
+    }
+}
+
+// Helper function to extract video info with validation
+async function getVideoInfo(url) {
+    const validation = validateUrl(url);
+    if (!validation.valid) {
+        throw new Error(validation.error);
+    }
+    
+    try {
+        const command = `yt-dlp --dump-json --no-playlist --restrict-filenames "${url}"`;
+        const { stdout, stderr } = await execAsync(command, { timeout: 60000 });
+        
+        if (stderr) {
+            logger.warn(`yt-dlp stderr for ${url}: ${stderr}`);
+        }
+        
+        const lines = stdout.trim().split('\n');
+        const jsonLine = lines.find(line => line.trim().startsWith('{'));
+        if (!jsonLine) {
+            throw new Error('No JSON output from yt-dlp');
+        }
+        
+        const info = JSON.parse(jsonLine);
+        
+        const result = {
+            title: info.title || 'Unknown Title',
+            duration: info.duration ? formatDuration(info.duration) : 'Unknown',
+            thumbnail: info.thumbnail || (info.thumbnails && info.thumbnails[0] ? info.thumbnails[0].url : null),
+            uploader: info.uploader || 'Unknown',
+            view_count: info.view_count || 0,
+            formats: extractFormats(info.formats || []),
+            platform: detectPlatform(url),
+            id: info.id,
+            upload_date: info.upload_date,
+            extracted_at: new Date().toISOString()
+        };
+        
+        logger.info(`Video info extracted: ${result.title.substring(0, 50)}... (${result.platform})`);
+        return result;
+    } catch (error) {
+        logger.error(`Video info extraction failed for ${url}:`, error);
+        throw new Error(`Failed to extract video info: ${error.message}`);
+    }
+}
+
+// Helper function to format duration
+function formatDuration(seconds) {
+    if (!seconds) return 'Unknown';
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    const secs = Math.floor(seconds % 60);
+    
+    if (hours > 0) {
+        return `${hours}:${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    }
+    return `${minutes}:${secs.toString().padStart(2, '0')}`;
+}
+
+// Helper function to detect platform
+function detectPlatform(url) {
+    const hostname = new URL(url).hostname.toLowerCase();
+    if (hostname.includes('youtube.com') || hostname.includes('youtu.be')) return 'YouTube';
+    if (hostname.includes('instagram.com')) return 'Instagram';
+    if (hostname.includes('facebook.com') || hostname.includes('fb.watch')) return 'Facebook';
+    if (hostname.includes('tiktok.com')) return 'TikTok';
+    if (hostname.includes('linkedin.com')) return 'LinkedIn';
+    if (hostname.includes('reddit.com')) return 'Reddit';
+    if (hostname.includes('twitter.com') || hostname.includes('x.com')) return 'Twitter/X';
+    return 'Unknown';
+}
+
+// Enhanced format extraction
+function extractFormats(formats) {
+    if (!formats || formats.length === 0) {
+        return [{ quality: 'Unknown', format: 'MP4', size: 'Unknown size', format_id: 'best' }];
+    }
+    
+    const videoFormats = formats.filter(f =>
+        f.vcodec !== 'none' && f.acodec !== 'none' &&
+        ['mp4', 'webm', 'mkv'].includes(f.ext)
+    );
+    
+    const audioFormats = formats.filter(f =>
+        f.vcodec === 'none' && f.acodec !== 'none'
+    );
+    
+    const result = [];
+    
+    // Video qualities
+    const qualities = [1080, 720, 480, 360, 240];
+    qualities.forEach(quality => {
+        const format = videoFormats.find(f => {
+            const height = f.height || 0;
+            const note = (f.format_note || '').toLowerCase();
+            return height === quality || note.includes(quality.toString()) ||
+                   (quality === 240 && note.includes('low'));
+        });
+        if (format) {
+            result.push({
+                quality: `${quality}p`,
+                format: (format.ext || 'MP4').toUpperCase(),
+                size: formatFileSize(format.filesize || format.filesize_approx || 0),
+                format_id: format.format_id,
+                height: format.height,
+                fps: format.fps
+            });
+        }
+    });
+    
+    // Best audio
+    if (audioFormats.length > 0) {
+        const bestAudio = audioFormats.reduce((prev, curr) =>
+            (curr.abr || 0) > (prev.abr || 0) ? curr : prev
+        );
+        result.push({
+            quality: 'Audio Only',
+            format: (bestAudio.ext || 'M4A').toUpperCase(),
+            size: formatFileSize(bestAudio.filesize || bestAudio.filesize_approx || 0),
+            format_id: bestAudio.format_id,
+            abr: bestAudio.abr || 'Unknown'
+        });
+    }
+    
+    // Fallback
+    if (result.length === 0) {
+        const best = formats.reduce((prev, curr) => {
+            const prevScore = (prev.filesize_approx || 0) + (prev.height || 0) * 1000;
+            const currScore = (curr.filesize_approx || 0) + (curr.height || 0) * 1000;
+            return currScore > prevScore ? curr : prev;
+        });
+        result.push({
+            quality: best.height ? `${best.height}p` : 'Best Available',
+            format: (best.ext || 'MP4').toUpperCase(),
+            size: formatFileSize(best.filesize || best.filesize_approx || 0),
+            format_id: best.format_id
+        });
+    }
+    
+    return result.slice(0, 10); // Limit to 10 formats
+}
+
+// Enhanced file size formatting
+function formatFileSize(bytes) {
+    if (!bytes || bytes <= 0) return 'Unknown size';
+    bytes = parseInt(bytes, 10);
+    const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
+    if (bytes === 0) return '0 Bytes';
+    const i = Math.floor(Math.log(bytes) / Math.log(1024));
+    const formatted = (bytes / Math.pow(1024, i)).toFixed(1);
+    return `${formatted} ${sizes[i]}`;
+}
+
+// API Routes
+
+// Enhanced health check
+app.get('/api/health', async (req, res) => {
+    try {
+        const ytDlpStatus = await checkYtDlp();
+        const diskSpace = process.platform === 'linux' ?
+            (await execAsync('df -h ' + downloadsDir)).stdout : 'N/A';
+        
+        res.json({
+            status: 'OK',
+            message: 'Video Downloader API is running',
+            timestamp: new Date().toISOString(),
+            yt_dlp: ytDlpStatus,
+            node_version: process.version,
+            downloads_dir: downloadsDir,
+            disk_info: diskSpace
+        });
+    } catch (error) {
+        logger.error('Health check error:', error);
+        res.status(500).json({ status: 'ERROR', error: error.message });
+    }
+});
+
+// Setup check with details
+app.get('/api/check-setup', async (req, res) => {
+    try {
+        const ytDlpStatus = await checkYtDlp();
+        const pythonCheck = await execAsync('python3 --version').catch(() => ({ stdout: 'Not found' }));
+        
+        res.json({
+            yt_dlp: ytDlpStatus,
+            python: pythonCheck.stdout.trim(),
+            downloads_dir_writable: fs.accessSync(downloadsDir, fs.constants.W_OK),
+            message: ytDlpStatus.installed ? 'Setup complete' : 'yt-dlp or Python not installed',
+            install_command: 'pip install --upgrade yt-dlp'
+        });
+    } catch (error) {
+        logger.error('Setup check error:', error);
+        res.status(500).json({ error: 'Failed to check setup', details: error.message });
+    }
+});
+
+// Get video information with validation
+app.post('/api/video/info', async (req, res) => {
+    try {
+        const { url } = req.body;
+        
+        if (!url || typeof url !== 'string' || url.trim().length === 0) {
+            return res.status(400).json({ error: 'Valid URL is required' });
+        }
+        
+        const cleanUrl = url.trim();
+        const validation = validateUrl(cleanUrl);
+        if (!validation.valid) {
+            return res.status(400).json({ error: validation.error });
+        }
+        
+        // Check yt-dlp
+        const ytDlpStatus = await checkYtDlp();
+        if (!ytDlpStatus.installed) {
+            return res.status(500).json({
+                error: 'yt-dlp is not installed',
+                install: 'pip install --upgrade yt-dlp',
+                version: ytDlpStatus.version
+            });
+        }
+        
+        const videoInfo = await getVideoInfo(cleanUrl);
+        res.json(videoInfo);
+        
+    } catch (error) {
+        logger.error('Video info error:', error);
+        res.status(500).json({
+            error: error.message,
+            suggestion: 'Check URL validity and server setup'
+        });
+    }
+});
+
+// Download video with enhanced validation and security
+app.post('/api/video/download', async (req, res) => {
+    try {
+        const { url, format_id, quality } = req.body;
+        
+        if (!url || typeof url !== 'string' || url.trim().length === 0) {
+            return res.status(400).json({ error: 'Valid URL is required' });
+        }
+        
+        const cleanUrl = url.trim();
+        const validation = validateUrl(cleanUrl);
+        if (!validation.valid) {
+            return res.status(400).json({ error: validation.error });
+        }
+        
+        // Validate format_id
+        if (format_id && (typeof format_id !== 'string' || format_id.length > 50 || !/^[a-zA-Z0-9._-]+$/.test(format_id))) {
+            return res.status(400).json({ error: 'Invalid format ID' });
+        }
+        
+        // Validate quality
+        if (quality && !['Audio Only', 'Best Available'].includes(quality) && !/^\d+p$/.test(quality)) {
+            return res.status(400).json({ error: 'Invalid quality parameter' });
+        }
+        
+        const ytDlpStatus = await checkYtDlp();
+        if (!ytDlpStatus.installed) {
+            return res.status(500).json({ error: 'yt-dlp not available' });
+        }
+        
+        const downloadId = uuidv4();
+        const outputPath = path.join(downloadsDir, `${downloadId}.%(ext)s`);
+        
+        let command;
+        if (format_id) {
+            command = `yt-dlp -f "${format_id}" --no-playlist --restrict-filenames -o "${outputPath}" "${cleanUrl}"`;
+        } else if (quality === 'Audio Only') {
+            command = `yt-dlp -f "bestaudio" --extract-audio --audio-format mp3 --no-playlist --restrict-filenames -o "${outputPath}" "${cleanUrl}"`;
+        } else if (quality && quality.endsWith('p')) {
+            const height = parseInt(quality.replace('p', ''));
+            if (height > 0 && height <= 2160) {
+                command = `yt-dlp -f "best[height<=${height}]" --no-playlist --restrict-filenames -o "${outputPath}" "${cleanUrl}"`;
+            } else {
+                command = `yt-dlp -f "best[height<=720]" --no-playlist --restrict-filenames -o "${outputPath}" "${cleanUrl}"`;
+            }
+        } else {
+            command = `yt-dlp -f "best[height<=720]" --no-playlist --restrict-filenames -o "${outputPath}" "${cleanUrl}"`;
+        }
+        
+        logger.info(`Download started for IP ${req.ip}: ${cleanUrl.substring(0, 50)}... (ID: ${downloadId})`);
+        
+        const { stdout, stderr } = await execAsync(command, {
+            timeout: 600000, // 10 minutes
+            maxBuffer: 1024 * 1024 * 10 // 10MB buffer
+        });
+        
+        if (stderr) {
+            logger.warn(`Download stderr: ${stderr}`);
+        }
+        
+        // Find downloaded file
+        const files = fs.readdirSync(downloadsDir);
+        let downloadedFile = files.find(file => file.startsWith(downloadId));
+        
+        if (!downloadedFile) {
+            // Check for .part files or similar
+            downloadedFile = files.find(file => file.includes(downloadId));
+            if (downloadedFile) {
+                logger.warn(`Found partial file: ${downloadedFile}`);
+            }
+            throw new Error('Downloaded file not found - check server logs');
+        }
+        
+        const filePath = path.join(downloadsDir, downloadedFile);
+        
+        // Validate file
+        if (!fs.existsSync(filePath)) {
+            throw new Error('File path does not exist after download');
+        }
+        
+        const stats = fs.statSync(filePath);
+        if (stats.size === 0) {
+            fs.unlinkSync(filePath);
+            throw new Error('Downloaded empty file');
+        }
+        
+        // Validate extension
+        const ext = path.extname(downloadedFile).toLowerCase();
+        const allowedExts = ['.mp4', '.webm', '.mkv', '.mp3', '.m4a', '.wav'];
+        if (!allowedExts.includes(ext)) {
+            fs.unlinkSync(filePath);
+            throw new Error(`Invalid file extension: ${ext}`);
+        }
+        
+        const response = {
+            success: true,
+            downloadId,
+            filename: downloadedFile,
+            size: formatFileSize(stats.size),
+            size_bytes: stats.size,
+            downloadUrl: `/api/download/${downloadId}/${encodeURIComponent(downloadedFile)}`,
+            platform: detectPlatform(cleanUrl),
+            expires: new Date(Date.now() + 3600000).toISOString() // 1 hour
+        };
+        
+        res.json(response);
+        
+        // Enhanced cleanup
+        const cleanupTime = Date.now() + 3600000; // 1 hour
+        const cleanupMarker = `${filePath}.cleanup_${downloadId}`;
+        fs.writeFileSync(cleanupMarker, cleanupTime.toString());
+        
+        setTimeout(() => {
+            try {
+                if (fs.existsSync(filePath)) {
+                    fs.unlinkSync(filePath);
+                }
+                if (fs.existsSync(cleanupMarker)) {
+                    fs.unlinkSync(cleanupMarker);
+                }
+                logger.info(`Auto-cleanup completed: ${downloadedFile}`);
+            } catch (cleanupError) {
+                logger.error('Cleanup error:', cleanupError);
+            }
+        }, 3600000);
+        
+        logger.info(`Download successful for IP ${req.ip}: ${downloadedFile} (${formatFileSize(stats.size)})`);
+        
+    } catch (error) {
+        logger.error(`Download error for IP ${req.ip}:`, error);
+        
+        // Cleanup partial files
+        const partialFiles = fs.readdirSync(downloadsDir).filter(f => f.startsWith(downloadId));
+        partialFiles.forEach(file => {
+            try {
+                fs.unlinkSync(path.join(downloadsDir, file));
+            } catch {}
+        });
+        
+        res.status(500).json({
+            error: error.message,
+            cleanup: partialFiles.length,
+            suggestion: 'Try a different URL or check server resources'
+        });
+    }
+});
+
+// Secure file serving
+app.get('/api/download/:downloadId/:filename', (req, res) => {
+    const { downloadId, filename } = req.params;
+    const decodedFilename = decodeURIComponent(filename);
+    const filePath = path.join(downloadsDir, decodedFilename);
+    
+    // Security checks
+    if (!filename || filename.length > 255) {
+        return res.status(400).json({ error: 'Invalid filename' });
+    }
+    
+    if (!fs.existsSync(filePath)) {
+        logger.warn(`File not found: ${filePath} for IP ${req.ip}`);
+        return res.status(404).json({ error: 'File not found' });
+    }
+    
+    if (!decodedFilename.startsWith(downloadId)) {
+        logger.warn(`Access denied for file ${decodedFilename} (expected ${downloadId}) from IP ${req.ip}`);
+        return res.status(403).json({ error: 'Access denied - file mismatch' });
+    }
+    
+    // Check if file is too old (older than 1 hour)
+    const stats = fs.statSync(filePath);
+    if (Date.now() - stats.mtime.getTime() > 3600000) {
+        fs.unlinkSync(filePath);
+        return res.status(410).json({ error: 'File expired and removed' });
+    }
+    
+    // Validate file type
+    const ext = path.extname(decodedFilename).toLowerCase();
+    const allowedMimeTypes = {
+        '.mp4': 'video/mp4',
+        '.webm': 'video/webm',
+        '.mkv': 'video/x-matroska',
+        '.mp3': 'audio/mpeg',
+        '.m4a': 'audio/mp4',
+        '.wav': 'audio/wav'
+    };
+    
+    const mimeType = allowedMimeTypes[ext];
+    if (!mimeType) {
+        logger.warn(`Blocked suspicious file type: ${ext}`);
+        return res.status(415).json({ error: 'Unsupported file type' });
+    }
+    
+    // Set headers
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('Content-Disposition', `attachment; filename="${decodedFilename}"`);
+    res.setHeader('Content-Length', stats.size.toString());
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    
+    // Stream file
+    const fileStream = fs.createReadStream(filePath);
+    fileStream.pipe(res);
+    
+    fileStream.on('error', (err) => {
+        logger.error('File stream error:', err);
+        if (!res.headersSent) {
+            res.status(500).json({ error: 'Failed to stream file' });
+        }
+    });
+    
+    fileStream.on('end', () => {
+        logger.info(`File served successfully: ${decodedFilename} to IP ${req.ip}`);
+        // Optional: delete after serving (but keep for 1 hour as per policy)
+    });
+    
+    // Cleanup on error
+    res.on('finish', () => {
+        if (res.statusCode >= 400) {
+            try {
+                fs.unlinkSync(filePath);
+            } catch {}
+        }
+    });
+});
+
+// Enhanced error handling
+app.use((error, req, res, next) => {
+    logger.error('Unhandled error:', {
+        error: error.message,
+        stack: error.stack,
+        url: req.url,
+        ip: req.ip,
+        method: req.method
+    });
+    
+    if (res.headersSent) {
+        return next(error);
+    }
+    
+    res.status(500).json({
+        error: 'Internal server error',
+        message: process.env.NODE_ENV === 'development' ? error.message : 'Something went wrong'
+    });
+});
+
+// 404 handler
+app.use('*', (req, res) => {
+    res.status(404).json({ error: 'Route not found' });
+});
+
+// Graceful shutdown
+process.on('SIGTERM', () => {
+    logger.info('SIGTERM received, shutting down gracefully');
+    cleanupOldFiles();
+    server.close(() => {
+        logger.info('Process terminated');
+    });
+});
+
+// Start server
+const server = app.listen(PORT, () => {
+    logger.info(`🚀 Video Downloader Server running on port ${PORT}`);
+    logger.info(`📱 Frontend: http://localhost:${PORT}`);
+    logger.info(`🔧 API: http://localhost:${PORT}/api/health`);
+    logger.info(`📋 Setup: pip install --upgrade yt-dlp`);
+    logger.info(`⚠️  Requires Python 3.6+ and yt-dlp`);
+    
+    if (process.env.NODE_ENV !== 'production') {
+        logger.info(`🔍 Check setup: http://localhost:${PORT}/api/check-setup`);
+    }
+});
