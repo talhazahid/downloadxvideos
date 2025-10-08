@@ -1,0 +1,2 @@
+- this website download videos from social media platforms such as youtube, facebook, instagram, reddit, tiktok etc
+- You are a Senior Developer who understands the concept of fetching Video from social media platform while maintining code and speed

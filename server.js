@@ -62,7 +62,7 @@ app.use(helmet({
         directives: {
             defaultSrc: ["'self'"],
             styleSrc: ["'self'", "'unsafe-inline'", 'https://cdnjs.cloudflare.com'],
-            scriptSrc: ["'self'", 'https://unpkg.com', 'https://cdnjs.cloudflare.com'],
+            scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'", 'https://unpkg.com', 'https://cdnjs.cloudflare.com', 'https://cdn.jsdelivr.net'],
             imgSrc: ["'self'", 'data:', 'https:'],
             connectSrc: ["'self'", 'https:'],
         },
@@ -108,11 +108,19 @@ const limiter = rateLimit({
 });
 app.use('/api', limiter);
 
-// Serve static files with security
+// Serve static files with no caching
 app.use(express.static(__dirname, {
-    index: false,
-    maxAge: '1d',
-    etag: false
+    maxAge: 0,
+    etag: false,
+    setHeaders: (res, path) => {
+        if (path.endsWith('.html')) {
+            res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+            res.set('Pragma', 'no-cache');
+            res.set('Expires', '0');
+        } else {
+            res.set('Cache-Control', 'no-cache');
+        }
+    }
 }));
 
 // Block access to sensitive files
@@ -163,8 +171,8 @@ async function getVideoInfo(url) {
     }
     
     try {
-        const command = `yt-dlp --dump-json --no-playlist --restrict-filenames "${url}"`;
-        const { stdout, stderr } = await execAsync(command, { timeout: 60000 });
+        const command = `yt-dlp --dump-json --no-playlist --restrict-filenames --write-subs --write-thumbnail "${url}"`;
+        const { stdout, stderr } = await execAsync(command, { timeout: 90000 });
         
         if (stderr) {
             logger.warn(`yt-dlp stderr for ${url}: ${stderr}`);
@@ -242,42 +250,48 @@ function extractFormats(formats) {
     
     const result = [];
     
-    // Video qualities
-    const qualities = [1080, 720, 480, 360, 240];
-    qualities.forEach(quality => {
-        const format = videoFormats.find(f => {
-            const height = f.height || 0;
-            const note = (f.format_note || '').toLowerCase();
-            return height === quality || note.includes(quality.toString()) ||
-                   (quality === 240 && note.includes('low'));
-        });
+    // Get all unique heights/qualities available
+    const availableHeights = [...new Set(videoFormats.map(f => f.height).filter(h => h))];
+    availableHeights.sort((a, b) => b - a); // Sort descending
+    
+    // Add formats for each available quality
+    availableHeights.forEach(height => {
+        const format = videoFormats.find(f => f.height === height);
         if (format) {
+            const quality = format.height >= 720 ? `${format.height}p` :
+                           format.height >= 480 ? `${format.height}p` :
+                           format.height >= 360 ? `${format.height}p` :
+                           format.height >= 240 ? `${format.height}p` : `${format.height}p`;
+            
+            // Use filesize if available, otherwise calculate from filesize_approx
+            const fileSize = format.filesize || format.filesize_approx;
             result.push({
-                quality: `${quality}p`,
+                quality: quality,
                 format: (format.ext || 'MP4').toUpperCase(),
-                size: formatFileSize(format.filesize || format.filesize_approx || 0),
+                size: fileSize ? formatFileSize(fileSize) : '',
                 format_id: format.format_id,
                 height: format.height,
-                fps: format.fps
+                fps: format.fps || 30
             });
         }
     });
     
-    // Best audio
+    // Add best audio format
     if (audioFormats.length > 0) {
         const bestAudio = audioFormats.reduce((prev, curr) =>
             (curr.abr || 0) > (prev.abr || 0) ? curr : prev
         );
+        const audioFileSize = bestAudio.filesize || bestAudio.filesize_approx;
         result.push({
             quality: 'Audio Only',
             format: (bestAudio.ext || 'M4A').toUpperCase(),
-            size: formatFileSize(bestAudio.filesize || bestAudio.filesize_approx || 0),
+            size: audioFileSize ? formatFileSize(audioFileSize) : '',
             format_id: bestAudio.format_id,
             abr: bestAudio.abr || 'Unknown'
         });
     }
     
-    // Fallback
+    // Add best overall format as fallback
     if (result.length === 0) {
         const best = formats.reduce((prev, curr) => {
             const prevScore = (prev.filesize_approx || 0) + (prev.height || 0) * 1000;
@@ -292,7 +306,8 @@ function extractFormats(formats) {
         });
     }
     
-    return result.slice(0, 10); // Limit to 10 formats
+    // Limit to 15 formats to avoid overwhelming the UI
+    return result.slice(0, 15);
 }
 
 // Enhanced file size formatting
@@ -314,6 +329,10 @@ app.get('/api/health', async (req, res) => {
         const ytDlpStatus = await checkYtDlp();
         const diskSpace = process.platform === 'linux' ?
             (await execAsync('df -h ' + downloadsDir)).stdout : 'N/A';
+        
+        res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+        res.set('Pragma', 'no-cache');
+        res.set('Expires', '0');
         
         res.json({
             status: 'OK',
@@ -417,22 +436,21 @@ app.post('/api/video/download', async (req, res) => {
         }
         
         const downloadId = uuidv4();
-        const outputPath = path.join(downloadsDir, `${downloadId}.%(ext)s`);
         
         let command;
         if (format_id) {
-            command = `yt-dlp -f "${format_id}" --no-playlist --restrict-filenames -o "${outputPath}" "${cleanUrl}"`;
+            command = `yt-dlp -f "${format_id}" --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/%(title)s-%(id)s.%(ext)s" "${cleanUrl}"`;
         } else if (quality === 'Audio Only') {
-            command = `yt-dlp -f "bestaudio" --extract-audio --audio-format mp3 --no-playlist --restrict-filenames -o "${outputPath}" "${cleanUrl}"`;
+            command = `yt-dlp -f "bestaudio" --extract-audio --audio-format mp3 --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/%(title)s-%(id)s.%(ext)s" "${cleanUrl}"`;
         } else if (quality && quality.endsWith('p')) {
             const height = parseInt(quality.replace('p', ''));
             if (height > 0 && height <= 2160) {
-                command = `yt-dlp -f "best[height<=${height}]" --no-playlist --restrict-filenames -o "${outputPath}" "${cleanUrl}"`;
+                command = `yt-dlp -f "best[height<=${height}]" --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/%(title)s-%(id)s.%(ext)s" "${cleanUrl}"`;
             } else {
-                command = `yt-dlp -f "best[height<=720]" --no-playlist --restrict-filenames -o "${outputPath}" "${cleanUrl}"`;
+                command = `yt-dlp -f "best[height<=720]" --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/%(title)s-%(id)s.%(ext)s" "${cleanUrl}"`;
             }
         } else {
-            command = `yt-dlp -f "best[height<=720]" --no-playlist --restrict-filenames -o "${outputPath}" "${cleanUrl}"`;
+            command = `yt-dlp -f "best[height<=720]" --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/%(title)s-%(id)s.%(ext)s" "${cleanUrl}"`;
         }
         
         logger.info(`Download started for IP ${req.ip}: ${cleanUrl.substring(0, 50)}... (ID: ${downloadId})`);
@@ -448,15 +466,22 @@ app.post('/api/video/download', async (req, res) => {
         
         // Find downloaded file
         const files = fs.readdirSync(downloadsDir);
-        let downloadedFile = files.find(file => file.startsWith(downloadId));
+        let downloadedFile = files.find(file => file.includes(downloadId));
         
         if (!downloadedFile) {
             // Check for .part files or similar
-            downloadedFile = files.find(file => file.includes(downloadId));
-            if (downloadedFile) {
-                logger.warn(`Found partial file: ${downloadedFile}`);
+            const partFiles = files.filter(file => file.endsWith('.part') || file.endsWith('.tmp'));
+            if (partFiles.length > 0) {
+                logger.warn(`Found partial files: ${partFiles.join(', ')}`);
+                // Wait a bit more for slow downloads
+                await new Promise(resolve => setTimeout(resolve, 5000));
+                const updatedFiles = fs.readdirSync(downloadsDir);
+                downloadedFile = updatedFiles.find(file => file.includes(downloadId));
             }
-            throw new Error('Downloaded file not found - check server logs');
+            
+            if (!downloadedFile) {
+                throw new Error('Downloaded file not found - check server logs');
+            }
         }
         
         const filePath = path.join(downloadsDir, downloadedFile);
@@ -517,13 +542,22 @@ app.post('/api/video/download', async (req, res) => {
     } catch (error) {
         logger.error(`Download error for IP ${req.ip}:`, error);
         
-        // Cleanup partial files
-        const partialFiles = fs.readdirSync(downloadsDir).filter(f => f.startsWith(downloadId));
-        partialFiles.forEach(file => {
-            try {
-                fs.unlinkSync(path.join(downloadsDir, file));
-            } catch {}
-        });
+        // Cleanup partial files - only if downloadId is defined
+        let partialFiles = [];
+        try {
+            if (downloadId) {
+                partialFiles = fs.readdirSync(downloadsDir).filter(f =>
+                    f.includes(downloadId) && (f.endsWith('.part') || f.endsWith('.tmp') || f.endsWith('.ytdl'))
+                );
+                partialFiles.forEach(file => {
+                    try {
+                        fs.unlinkSync(path.join(downloadsDir, file));
+                    } catch {}
+                });
+            }
+        } catch (cleanupError) {
+            logger.warn('Cleanup error during download failure:', cleanupError);
+        }
         
         res.status(500).json({
             error: error.message,
@@ -628,6 +662,14 @@ app.use((error, req, res, next) => {
         error: 'Internal server error',
         message: process.env.NODE_ENV === 'development' ? error.message : 'Something went wrong'
     });
+});
+
+// Serve index.html for root path with no caching
+app.get('/', (req, res) => {
+    res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.set('Pragma', 'no-cache');
+    res.set('Expires', '0');
+    res.sendFile(path.join(__dirname, 'index.html'));
 });
 
 // 404 handler
