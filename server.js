@@ -14,6 +14,9 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const execAsync = util.promisify(exec);
 
+// Trust proxy - Fix X-Forwarded-For header errors (CRITICAL for security behind nginx)
+app.set('trust proxy', 1);
+
 // Setup logging
 const logger = winston.createLogger({
     level: 'info',
@@ -37,35 +40,123 @@ if (!fs.existsSync(downloadsDir)) {
     fs.mkdirSync(downloadsDir, { recursive: true });
 }
 
-// Cleanup old files on startup (older than 2 hours)
-function cleanupOldFiles() {
+// Create thumbnails directory
+const thumbnailsDir = path.join(__dirname, 'thumbnails');
+if (!fs.existsSync(thumbnailsDir)) {
+    fs.mkdirSync(thumbnailsDir, { recursive: true });
+}
+
+// Track active downloads - Maps filename to last access time
+const activeDownloads = new Map();
+
+// Update last access time when file is being downloaded
+function markFileAsActive(filename) {
+    activeDownloads.set(filename, Date.now());
+    logger.info(`Marked file as active: ${filename}`);
+}
+
+// Remove file from active tracking when connection ends
+function markFileAsInactive(filename) {
+    activeDownloads.delete(filename);
+    logger.info(`Marked file as inactive: ${filename}`);
+}
+
+// Check if file is currently being downloaded
+function isFileActive(filename) {
+    return activeDownloads.has(filename);
+}
+
+// Smart cleanup function - removes files older than 3 hours, but protects active downloads
+function smartCleanup() {
     try {
-        const files = fs.readdirSync(downloadsDir);
         const now = Date.now();
-        files.forEach(file => {
+        const THREE_HOURS = 3 * 60 * 60 * 1000; // 3 hours in milliseconds
+
+        // Cleanup old video files in downloads directory
+        const downloadFiles = fs.readdirSync(downloadsDir);
+        let cleanedVideos = 0;
+        let skippedActive = 0;
+
+        downloadFiles.forEach(file => {
             const filePath = path.join(downloadsDir, file);
-            const stats = fs.statSync(filePath);
-            if (now - stats.mtime.getTime() > 2 * 60 * 60 * 1000) { // 2 hours
-                fs.unlinkSync(filePath);
-                logger.info(`Cleaned up old file: ${file}`);
+
+            // Skip cleanup marker files
+            if (file.includes('.cleanup_')) {
+                return;
+            }
+
+            try {
+                const stats = fs.statSync(filePath);
+                const fileAge = now - stats.mtime.getTime();
+
+                // Check if file is older than 3 hours
+                if (fileAge > THREE_HOURS) {
+                    // Check if file is currently being downloaded
+                    if (isFileActive(file)) {
+                        logger.info(`Skipping cleanup for active download: ${file} (age: ${Math.round(fileAge / 60000)} minutes)`);
+                        skippedActive++;
+                    } else {
+                        // Safe to delete
+                        fs.unlinkSync(filePath);
+                        logger.info(`Cleaned up old video: ${file} (age: ${Math.round(fileAge / 60000)} minutes)`);
+                        cleanedVideos++;
+                    }
+                }
+            } catch (err) {
+                logger.warn(`Error checking file ${file}:`, err.message);
             }
         });
+
+        // Cleanup old thumbnails (older than 3 hours)
+        const thumbnailFiles = fs.readdirSync(thumbnailsDir);
+        let cleanedThumbnails = 0;
+
+        thumbnailFiles.forEach(file => {
+            const filePath = path.join(thumbnailsDir, file);
+
+            try {
+                const stats = fs.statSync(filePath);
+                const fileAge = now - stats.mtime.getTime();
+
+                if (fileAge > THREE_HOURS) {
+                    fs.unlinkSync(filePath);
+                    logger.info(`Cleaned up old thumbnail: ${file} (age: ${Math.round(fileAge / 60000)} minutes)`);
+                    cleanedThumbnails++;
+                }
+            } catch (err) {
+                logger.warn(`Error checking thumbnail ${file}:`, err.message);
+            }
+        });
+
+        if (cleanedVideos > 0 || cleanedThumbnails > 0 || skippedActive > 0) {
+            logger.info(`Cleanup summary: ${cleanedVideos} videos removed, ${cleanedThumbnails} thumbnails removed, ${skippedActive} active downloads protected`);
+        }
+
     } catch (error) {
-        logger.error('Error during cleanup:', error);
+        logger.error('Error during smart cleanup:', error);
     }
 }
-cleanupOldFiles();
 
-// Enhanced security middleware
+// Run cleanup on startup
+smartCleanup();
+
+// Run cleanup every 30 minutes
+setInterval(smartCleanup, 30 * 60 * 1000);
+
+// Enhanced security middleware with comprehensive protection
 app.use(helmet({
     contentSecurityPolicy: {
         directives: {
             defaultSrc: ["'self'"],
             styleSrc: ["'self'", "'unsafe-inline'", 'https://cdnjs.cloudflare.com'],
-            scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'", 'https://unpkg.com', 'https://cdnjs.cloudflare.com', 'https://cdn.jsdelivr.net'],
+            scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'", 'https://unpkg.com', 'https://cdnjs.cloudflare.com', 'https://cdn.jsdelivr.net', 'https://analytics.savevideos.pk', 'https://pagead2.googlesyndication.com'],
             imgSrc: ["'self'", 'data:', 'https:', 'http:'],
-            connectSrc: ["'self'", 'https:'],
+            connectSrc: ["'self'", 'https:', 'https://analytics.savevideos.pk'],
             frameSrc: ["'none'"],
+            objectSrc: ["'none'"],
+            baseUri: ["'self'"],
+            formAction: ["'self'"],
+            frameAncestors: ["'none'"]
         },
     },
     hsts: {
@@ -75,16 +166,40 @@ app.use(helmet({
     },
     noSniff: true,
     xssFilter: true,
-    referrerPolicy: { policy: 'strict-origin-when-cross-origin' }
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+    hidePoweredBy: true,
+    dnsPrefetchControl: { allow: false },
+    permittedCrossDomainPolicies: false
 }));
 
+// CORS configuration - Allow only from same origin in production
 app.use(cors({
-    origin: process.env.NODE_ENV === 'production' ? 'https://yourdomain.com' : true,
-    credentials: true
+    origin: process.env.NODE_ENV === 'production' ?
+        ['https://savevideos.pk', 'https://www.savevideos.pk', 'https://analytics.savevideos.pk'] :
+        true,
+    credentials: true,
+    maxAge: 86400, // 24 hours
+    methods: ['GET', 'POST'],
+    allowedHeaders: ['Content-Type', 'Authorization']
 }));
 
-app.use(express.json({ limit: '10mb' })); // Reduced limit for security
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+// Body parser with strict limits and protection
+app.use(express.json({
+    limit: '1mb', // Reduced from 10mb for better security
+    strict: true,
+    verify: (req, res, buf) => {
+        // Prevent XXE attacks and billion laughs
+        const str = buf.toString();
+        if (str.includes('<!DOCTYPE') || str.includes('<!ENTITY')) {
+            throw new Error('XML entities not allowed');
+        }
+    }
+}));
+app.use(express.urlencoded({
+    extended: true,
+    limit: '1mb',
+    parameterLimit: 100 // Prevent parameter pollution
+}));
 
 // Enhanced rate limiting
 const apiLimiter = rateLimit({
@@ -132,9 +247,50 @@ app.use(express.static(__dirname, {
     }
 }));
 
-// Block access to sensitive files
-app.use('/downloads', (req, res, next) => {
-    res.status(403).json({ error: 'Direct access to downloads forbidden' });
+// Additional security middleware
+// Block suspicious user agents and bots
+app.use((req, res, next) => {
+    const userAgent = req.get('user-agent') || '';
+    const suspiciousPatterns = [
+        'sqlmap', 'nikto', 'nmap', 'masscan', 'nessus',
+        'acunetix', 'burp', 'w3af', 'dirbuster', 'metasploit'
+    ];
+
+    if (suspiciousPatterns.some(pattern => userAgent.toLowerCase().includes(pattern))) {
+        logger.warn(`Blocked suspicious user agent: ${userAgent} from IP: ${req.ip}`);
+        return res.status(403).json({ error: 'Access denied' });
+    }
+    next();
+});
+
+// Prevent path traversal attacks
+app.use((req, res, next) => {
+    const urlPath = req.path;
+    if (urlPath.includes('../') || urlPath.includes('..\\') || urlPath.includes('%2e%2e')) {
+        logger.warn(`Path traversal attempt detected: ${urlPath} from IP: ${req.ip}`);
+        return res.status(403).json({ error: 'Invalid path' });
+    }
+    next();
+});
+
+// Block access to sensitive files and directories
+app.use((req, res, next) => {
+    const blockedPaths = [
+        '/downloads',
+        '/node_modules',
+        '/.env',
+        '/.git',
+        '/package.json',
+        '/server.js',
+        '/error.log',
+        '/combined.log'
+    ];
+
+    if (blockedPaths.some(blocked => req.path.startsWith(blocked))) {
+        logger.warn(`Blocked access to sensitive path: ${req.path} from IP: ${req.ip}`);
+        return res.status(403).json({ error: 'Access forbidden' });
+    }
+    next();
 });
 
 // Enhanced yt-dlp check
@@ -153,19 +309,44 @@ async function checkYtDlp() {
     }
 }
 
-// Enhanced URL validation
+// Enhanced URL validation with command injection protection
 function validateUrl(url) {
     try {
+        // Prevent command injection attempts
+        const dangerousChars = ['`', '$', '|', ';', '&', '\n', '\r', '(', ')', '{', '}'];
+        if (dangerousChars.some(char => url.includes(char))) {
+            return { valid: false, error: 'URL contains invalid characters' };
+        }
+
         const parsed = new URL(url);
+
+        // Protocol validation
         if (!['http:', 'https:'].includes(parsed.protocol)) {
             return { valid: false, error: 'URL must be HTTP or HTTPS' };
         }
-        if (parsed.hostname.includes('localhost') || parsed.hostname === '127.0.0.1') {
-            return { valid: false, error: 'Localhost URLs not allowed' };
+
+        // Block internal/private IPs
+        const hostname = parsed.hostname.toLowerCase();
+        if (hostname.includes('localhost') ||
+            hostname === '127.0.0.1' ||
+            hostname.startsWith('192.168.') ||
+            hostname.startsWith('10.') ||
+            hostname.startsWith('172.16.') ||
+            hostname === '0.0.0.0' ||
+            hostname.includes('::1')) {
+            return { valid: false, error: 'Internal/private URLs not allowed' };
         }
+
+        // Length validation
         if (url.length > 2000) {
             return { valid: false, error: 'URL too long' };
         }
+
+        // Additional security checks
+        if (url.includes('<script') || url.includes('javascript:')) {
+            return { valid: false, error: 'Potentially malicious URL' };
+        }
+
         return { valid: true };
     } catch {
         return { valid: false, error: 'Invalid URL format' };
@@ -178,8 +359,16 @@ async function getVideoInfo(url) {
     if (!validation.valid) {
         throw new Error(validation.error);
     }
-    
+
     try {
+        // Detect platform - use Reddit API directly for Reddit URLs
+        const platform = detectPlatform(url);
+
+        if (platform === 'Reddit') {
+            return await getRedditVideoInfo(url);
+        }
+
+        // For all other platforms, use yt-dlp
         const command = `yt-dlp --dump-json --no-playlist --restrict-filenames --write-subs --write-thumbnail "${url}"`;
         const { stdout, stderr } = await execAsync(command, { timeout: 90000 });
         
@@ -194,12 +383,20 @@ async function getVideoInfo(url) {
         }
         
         const info = JSON.parse(jsonLine);
-        
+
         const thumbnailUrl = info.thumbnail || (info.thumbnails && info.thumbnails[0] ? info.thumbnails[0].url : null);
+        const fallbackThumbnail = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="200" height="120"%3E%3Crect fill="%23667eea" width="200" height="120"/%3E%3Ctext fill="white" font-size="16" x="50%25" y="50%25" dominant-baseline="middle" text-anchor="middle"%3ENo Preview%3C/text%3E%3C/svg%3E';
+
+        // Try to download and save thumbnail locally
+        let localThumbnail = null;
+        if (thumbnailUrl && !thumbnailUrl.startsWith('data:')) {
+            localThumbnail = await downloadThumbnail(thumbnailUrl, info.id);
+        }
+
         const result = {
             title: info.title || 'Unknown Title',
             duration: info.duration ? formatDuration(info.duration) : 'Unknown',
-            thumbnail: thumbnailUrl || 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="200" height="120"%3E%3Crect fill="%23667eea" width="200" height="120"/%3E%3Ctext fill="white" font-size="16" x="50%25" y="50%25" dominant-baseline="middle" text-anchor="middle"%3ENo Preview%3C/text%3E%3C/svg%3E',
+            thumbnail: localThumbnail || thumbnailUrl || fallbackThumbnail,
             uploader: info.uploader || 'Unknown',
             view_count: info.view_count || 0,
             formats: extractFormats(info.formats || []),
@@ -208,11 +405,26 @@ async function getVideoInfo(url) {
             upload_date: info.upload_date,
             extracted_at: new Date().toISOString()
         };
-        
+
         logger.info(`Video info extracted: ${result.title.substring(0, 50)}... (${result.platform})`);
         return result;
     } catch (error) {
         logger.error(`Video info extraction failed for ${url}:`, error);
+
+        // Provide platform-specific helpful error messages
+        const errorMsg = error.message || '';
+        const platform = detectPlatform(url);
+
+        if (errorMsg.includes('Account authentication is required') || errorMsg.includes('Sign in to confirm') || errorMsg.includes('blocking our server')) {
+            if (platform === 'Reddit') {
+                throw new Error(`Reddit is currently unavailable. This happens because Reddit blocks server IPs to prevent scraping. Try these working platforms instead: YouTube, TikTok, Instagram, Facebook, or Twitter.`);
+            } else if (platform === 'YouTube') {
+                throw new Error(`This YouTube video is restricted by bot detection. Try a different video or use YouTube directly.`);
+            } else {
+                throw new Error(`${platform} requires authentication. This platform may not be fully supported.`);
+            }
+        }
+
         throw new Error(`Failed to extract video info: ${error.message}`);
     }
 }
@@ -241,6 +453,222 @@ function detectPlatform(url) {
     if (hostname.includes('reddit.com')) return 'Reddit';
     if (hostname.includes('twitter.com') || hostname.includes('x.com')) return 'Twitter/X';
     return 'Unknown';
+}
+
+// Helper function to download and save thumbnail
+async function downloadThumbnail(thumbnailUrl, videoId) {
+    try {
+        // Skip data URIs
+        if (!thumbnailUrl || thumbnailUrl.startsWith('data:')) {
+            return null;
+        }
+
+        const response = await fetch(thumbnailUrl);
+        if (!response.ok) {
+            logger.warn(`Failed to fetch thumbnail: ${response.status}`);
+            return null;
+        }
+
+        const buffer = await response.arrayBuffer();
+        const ext = thumbnailUrl.match(/\.(jpg|jpeg|png|webp)/i)?.[0] || '.jpg';
+        const filename = `${videoId}${ext}`;
+        const filepath = path.join(thumbnailsDir, filename);
+
+        fs.writeFileSync(filepath, Buffer.from(buffer));
+        logger.info(`Thumbnail saved: ${filename}`);
+
+        return `/api/thumbnail/${filename}`;
+    } catch (error) {
+        logger.error('Thumbnail download error:', error);
+        return null;
+    }
+}
+
+// Helper function to fetch Reddit video info via official API with multiple fallbacks
+async function getRedditVideoInfo(url) {
+    try {
+        // Extract post ID from Reddit URL
+        const match = url.match(/comments\/([a-z0-9]+)/i);
+        if (!match) {
+            throw new Error('Invalid Reddit URL format');
+        }
+        const postId = match[1];
+
+        // Method 1: Try old.reddit.com JSON endpoint (most reliable)
+        try {
+            const oldRedditUrl = url.replace('www.reddit.com', 'old.reddit.com') + '.json';
+            const response = await fetch(oldRedditUrl, {
+                headers: {
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+                    'Accept': 'application/json, text/html, */*',
+                    'Accept-Language': 'en-US,en;q=0.9',
+                    'Accept-Encoding': 'gzip, deflate, br',
+                    'Referer': 'https://www.reddit.com/',
+                    'Origin': 'https://www.reddit.com'
+                }
+            });
+
+            if (response.ok) {
+                const data = await response.json();
+                const post = data?.[0]?.data?.children?.[0]?.data;
+
+                if (post) {
+                    const videoData = post.secure_media?.reddit_video || post.media?.reddit_video;
+
+                    if (videoData) {
+                        logger.info(`Reddit video found via old.reddit.com: ${post.title?.substring(0, 50)}...`);
+                        return formatRedditResponse(post, videoData, postId);
+                    }
+                }
+            }
+        } catch (err) {
+            logger.warn('Method 1 (old.reddit.com) failed:', err.message);
+        }
+
+        // Method 2: Try reddit.com JSON endpoint with .json suffix
+        try {
+            const jsonUrl = url.endsWith('.json') ? url : url + '.json';
+            const response = await fetch(jsonUrl, {
+                headers: {
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+                    'Accept': 'application/json',
+                    'Accept-Language': 'en-US,en;q=0.9',
+                    'Referer': 'https://www.reddit.com/'
+                }
+            });
+
+            if (response.ok) {
+                const data = await response.json();
+                const post = data?.[0]?.data?.children?.[0]?.data;
+
+                if (post) {
+                    const videoData = post.secure_media?.reddit_video || post.media?.reddit_video;
+
+                    if (videoData) {
+                        logger.info(`Reddit video found via reddit.com JSON: ${post.title?.substring(0, 50)}...`);
+                        return formatRedditResponse(post, videoData, postId);
+                    }
+                }
+            }
+        } catch (err) {
+            logger.warn('Method 2 (reddit.com .json) failed:', err.message);
+        }
+
+        // Method 3: Try official Reddit API with better headers
+        try {
+            const apiUrl = `https://api.reddit.com/api/info.json?id=t3_${postId}`;
+            const response = await fetch(apiUrl, {
+                headers: {
+                    'User-Agent': 'Mozilla/5.0 (compatible; VideoDownloader/1.0; +https://savevideos.pk)',
+                    'Accept': 'application/json',
+                    'Accept-Language': 'en-US,en;q=0.9',
+                    'Accept-Encoding': 'gzip, deflate, br'
+                }
+            });
+
+            if (response.ok) {
+                const data = await response.json();
+                const post = data?.data?.children?.[0]?.data;
+
+                if (post) {
+                    const videoData = post.secure_media?.reddit_video || post.media?.reddit_video;
+
+                    if (videoData) {
+                        logger.info(`Reddit video found via API: ${post.title?.substring(0, 50)}...`);
+                        return formatRedditResponse(post, videoData, postId);
+                    }
+                }
+            }
+        } catch (err) {
+            logger.warn('Method 3 (Reddit API) failed:', err.message);
+        }
+
+        // Method 4: Final fallback - Try yt-dlp (has built-in workarounds)
+        try {
+            logger.info('All Reddit API methods failed, trying yt-dlp as final fallback...');
+            const command = `yt-dlp --dump-json --no-playlist --restrict-filenames "${url}"`;
+            const { stdout, stderr } = await execAsync(command, { timeout: 90000 });
+
+            if (stderr && !stderr.includes('WARNING')) {
+                logger.warn(`yt-dlp Reddit stderr: ${stderr}`);
+            }
+
+            const lines = stdout.trim().split('\n');
+            const jsonLine = lines.find(line => line.trim().startsWith('{'));
+            if (!jsonLine) {
+                throw new Error('No JSON output from yt-dlp');
+            }
+
+            const info = JSON.parse(jsonLine);
+
+            logger.info(`Reddit video found via yt-dlp: ${info.title?.substring(0, 50)}...`);
+
+            // Format yt-dlp response to match our format
+            const result = {
+                title: info.title || 'Reddit Video',
+                duration: formatDuration(info.duration),
+                thumbnail: info.thumbnail || 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="200" height="120"%3E%3Crect fill="%23FF4500" width="200" height="120"/%3E%3Ctext fill="white" font-size="16" x="50%25" y="50%25" dominant-baseline="middle" text-anchor="middle"%3EReddit Video%3C/text%3E%3C/svg%3E',
+                uploader: info.uploader || 'Unknown',
+                view_count: info.view_count || 0,
+                formats: extractFormats(info.formats || []),
+                platform: 'Reddit',
+                id: postId,
+                upload_date: info.upload_date,
+                extracted_at: new Date().toISOString()
+            };
+
+            return result;
+        } catch (ytDlpErr) {
+            logger.warn('Method 4 (yt-dlp) failed:', ytDlpErr.message);
+        }
+
+        // If all methods fail, throw error
+        throw new Error('Reddit videos are temporarily unavailable. Reddit is blocking our server IP. Please try: YouTube, TikTok, Instagram, Facebook, or Twitter instead.');
+
+    } catch (error) {
+        logger.error(`Reddit video extraction failed for ${url}:`, error);
+        throw error;
+    }
+}
+
+// Helper function to format Reddit response
+function formatRedditResponse(post, videoData, postId) {
+    const thumbnailUrl = post.thumbnail && post.thumbnail.startsWith('http') ? post.thumbnail : null;
+    const fallbackThumbnail = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="200" height="120"%3E%3Crect fill="%23FF4500" width="200" height="120"/%3E%3Ctext fill="white" font-size="16" x="50%25" y="50%25" dominant-baseline="middle" text-anchor="middle"%3EReddit Video%3C/text%3E%3C/svg%3E';
+
+    // Try to download and save thumbnail locally
+    let localThumbnail = null;
+    if (thumbnailUrl) {
+        downloadThumbnail(thumbnailUrl, postId).then(thumb => {
+            localThumbnail = thumb;
+        }).catch(() => {});
+    }
+
+    return {
+        title: post.title || 'Reddit Video',
+        duration: formatDuration(videoData.duration),
+        thumbnail: localThumbnail || thumbnailUrl || fallbackThumbnail,
+        uploader: post.author || 'Unknown',
+        view_count: post.ups || 0,
+        formats: [{
+            quality: `${videoData.height}p`,
+            format: 'MP4',
+            size: '',
+            format_id: 'reddit_video',
+            height: videoData.height,
+            fps: 30,
+            video_url: videoData.fallback_url,
+            has_audio: videoData.has_audio
+        }],
+        platform: 'Reddit',
+        id: postId,
+        upload_date: new Date(post.created * 1000).toISOString().split('T')[0].replace(/-/g, ''),
+        extracted_at: new Date().toISOString(),
+        reddit_data: {
+            subreddit: post.subreddit,
+            permalink: `https://reddit.com${post.permalink}`
+        }
+    };
 }
 
 // Enhanced format extraction
@@ -432,13 +860,19 @@ app.post('/api/video/info', async (req, res) => {
     }
 });
 
-// Helper function to sanitize filename
+// Helper function to sanitize filename - removes ALL unicode/emoji characters
 function sanitizeFilename(filename) {
     return filename
-        .replace(/[<>:"/\\|?*\x00-\x1F#]/g, '') // Remove invalid characters including #
+        .normalize('NFD') // Decompose unicode characters
+        .replace(/[\u0300-\u036f]/g, '') // Remove diacritics
+        .replace(/[^\x00-\x7F]/g, '') // Remove ALL non-ASCII characters (emojis, unicode)
+        .replace(/[<>:"/\\|?*\x00-\x1F#]/g, '') // Remove invalid file characters
         .replace(/\s+/g, '_') // Replace spaces with underscores
         .replace(/\.+/g, '.') // Replace multiple dots with single dot
-        .substring(0, 200); // Limit length
+        .replace(/_+/g, '_') // Replace multiple underscores with single
+        .replace(/^_+|_+$/g, '') // Trim underscores from start/end
+        .substring(0, 200) // Limit length
+        || 'video'; // Fallback if filename becomes empty
 }
 
 // Download video with enhanced validation and security
@@ -478,6 +912,116 @@ app.post('/api/video/download', async (req, res) => {
 
         downloadId = uuidv4();
 
+        // Check if Reddit - handle directly via video URL
+        const platform = detectPlatform(cleanUrl);
+
+        if (platform === 'Reddit' && videoInfo.formats && videoInfo.formats[0]?.video_url) {
+            // Download Reddit video directly from fallback_url using curl (more reliable than yt-dlp for direct URLs)
+            const redditVideoUrl = videoInfo.formats[0].video_url;
+            const outputFile = path.join(downloadsDir, `${downloadId}.mp4`);
+
+            logger.info(`Downloading Reddit video from: ${redditVideoUrl}`);
+
+            // Use curl with proper headers to download the video (better success rate than yt-dlp)
+            const curlCommand = process.platform === 'win32'
+                ? `curl -L -H "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" -H "Referer: https://www.reddit.com/" -o "${outputFile}" "${redditVideoUrl}"`
+                : `curl -L -H 'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' -H 'Referer: https://www.reddit.com/' -o "${outputFile}" "${redditVideoUrl}"`;
+
+            try {
+                const { stdout, stderr } = await execAsync(curlCommand, {
+                    timeout: 600000,
+                    maxBuffer: 1024 * 1024 * 10
+                });
+
+                if (stderr && !stderr.includes('progress')) {
+                    logger.warn(`Reddit download stderr: ${stderr}`);
+                }
+
+                // Check if file was downloaded successfully
+                if (!fs.existsSync(outputFile)) {
+                    throw new Error('Reddit video download failed - file not created');
+                }
+
+                const tempStats = fs.statSync(outputFile);
+                if (tempStats.size === 0) {
+                    fs.unlinkSync(outputFile);
+                    throw new Error('Reddit video download failed - empty file');
+                }
+
+                // Rename with proper title
+                const finalFileName = `${sanitizedTitle}.mp4`;
+                let finalFilePath = path.join(downloadsDir, finalFileName);
+                let counter = 1;
+                while (fs.existsSync(finalFilePath)) {
+                    finalFilePath = path.join(downloadsDir, `${sanitizedTitle}_${counter}.mp4`);
+                    counter++;
+                }
+
+                fs.renameSync(outputFile, finalFilePath);
+
+                const stats = fs.statSync(finalFilePath);
+                const response = {
+                    success: true,
+                    downloadId,
+                    filename: path.basename(finalFilePath),
+                    size: formatFileSize(stats.size),
+                    size_bytes: stats.size,
+                    downloadUrl: `/api/download/${downloadId}/${encodeURIComponent(path.basename(finalFilePath))}`,
+                    platform: 'Reddit',
+                    expires: new Date(Date.now() + 3600000).toISOString()
+                };
+
+                res.json(response);
+
+                logger.info(`Reddit download successful: ${path.basename(finalFilePath)} (${formatFileSize(stats.size)})`);
+                return;
+            } catch (curlError) {
+                logger.warn(`Curl download failed, falling back to yt-dlp: ${curlError.message}`);
+
+                // Fallback to yt-dlp if curl fails
+                const ytDlpCommand = `yt-dlp -o "${outputFile}" "${redditVideoUrl}"`;
+                const { stdout, stderr } = await execAsync(ytDlpCommand, {
+                    timeout: 600000,
+                    maxBuffer: 1024 * 1024 * 10
+                });
+
+                if (stderr) {
+                    logger.warn(`Reddit yt-dlp download stderr: ${stderr}`);
+                }
+
+                // Rename with proper title
+                const finalFileName = `${sanitizedTitle}.mp4`;
+                let finalFilePath = path.join(downloadsDir, finalFileName);
+                let counter = 1;
+                while (fs.existsSync(finalFilePath)) {
+                    finalFilePath = path.join(downloadsDir, `${sanitizedTitle}_${counter}.mp4`);
+                    counter++;
+                }
+
+                if (fs.existsSync(outputFile)) {
+                    fs.renameSync(outputFile, finalFilePath);
+                }
+
+                const stats = fs.statSync(finalFilePath);
+                const response = {
+                    success: true,
+                    downloadId,
+                    filename: path.basename(finalFilePath),
+                    size: formatFileSize(stats.size),
+                    size_bytes: stats.size,
+                    downloadUrl: `/api/download/${downloadId}/${encodeURIComponent(path.basename(finalFilePath))}`,
+                    platform: 'Reddit',
+                    expires: new Date(Date.now() + 3600000).toISOString()
+                };
+
+                res.json(response);
+
+                logger.info(`Reddit download successful (via yt-dlp fallback): ${path.basename(finalFilePath)} (${formatFileSize(stats.size)})`);
+                return;
+            }
+        }
+
+        // For non-Reddit platforms, use yt-dlp normally
         let command;
         if (quality === 'Audio Only') {
             command = `yt-dlp -f "bestaudio" --extract-audio --audio-format mp3 --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
@@ -579,27 +1123,8 @@ app.post('/api/video/download', async (req, res) => {
 
         res.json(response);
 
-        // Enhanced cleanup
-        const cleanupTime = Date.now() + 3600000; // 1 hour
-        const cleanupMarker = `${finalFilePath}.cleanup_${downloadId}`;
-        fs.writeFileSync(cleanupMarker, cleanupTime.toString());
-
-        setTimeout(() => {
-            try {
-                if (fs.existsSync(finalFilePath)) {
-                    fs.unlinkSync(finalFilePath);
-                }
-                if (fs.existsSync(cleanupMarker)) {
-                    fs.unlinkSync(cleanupMarker);
-                }
-                logger.info(`Auto-cleanup completed: ${finalFileName}`);
-            } catch (cleanupError) {
-                logger.error('Cleanup error:', cleanupError);
-            }
-        }, 3600000);
-
         logger.info(`Download successful for IP ${req.ip}: ${finalFileName} (${formatFileSize(stats.size)})`);
-        
+
     } catch (error) {
         logger.error(`Download error for IP ${req.ip}:`, error);
         
@@ -628,7 +1153,7 @@ app.post('/api/video/download', async (req, res) => {
     }
 });
 
-// Secure file serving
+// Secure file serving with active download tracking
 app.get('/api/download/:downloadId/:filename', (req, res) => {
     const { downloadId, filename } = req.params;
     let decodedFilename;
@@ -649,14 +1174,7 @@ app.get('/api/download/:downloadId/:filename', (req, res) => {
         logger.warn(`File not found: ${filePath} for IP ${req.ip}`);
         return res.status(404).json({ error: 'File not found' });
     }
-    
-    // Check if file is too old (older than 1 hour)
-    const stats = fs.statSync(filePath);
-    if (Date.now() - stats.mtime.getTime() > 3600000) {
-        fs.unlinkSync(filePath);
-        return res.status(410).json({ error: 'File expired and removed' });
-    }
-    
+
     // Validate file type
     const ext = path.extname(decodedFilename).toLowerCase();
     const allowedMimeTypes = {
@@ -667,45 +1185,116 @@ app.get('/api/download/:downloadId/:filename', (req, res) => {
         '.m4a': 'audio/mp4',
         '.wav': 'audio/wav'
     };
-    
+
     const mimeType = allowedMimeTypes[ext];
     if (!mimeType) {
         logger.warn(`Blocked suspicious file type: ${ext}`);
         return res.status(415).json({ error: 'Unsupported file type' });
     }
-    
-    // Set headers
+
+    // Mark file as active (being downloaded)
+    markFileAsActive(decodedFilename);
+    logger.info(`Download started: ${decodedFilename} to IP ${req.ip}`);
+
+    const stats = fs.statSync(filePath);
+
+    // Set optimized headers for faster download
     res.setHeader('Content-Type', mimeType);
-    // RFC 5987 encoding for non-ASCII characters in filename
-    const encodedFilename = encodeURIComponent(decodedFilename);
-    res.setHeader('Content-Disposition', `attachment; filename="${decodedFilename.replace(/[^\x20-\x7E]/g, '_')}"; filename*=UTF-8''${encodedFilename}`);
+    // Clean filename - remove unicode/emoji
+    const cleanFilename = decodedFilename
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^\x00-\x7F]/g, '_')
+        .replace(/[<>:"/\\|?*\x00-\x1F#]/g, '_');
+    res.setHeader('Content-Disposition', `attachment; filename="${cleanFilename}"`);
     res.setHeader('Content-Length', stats.size.toString());
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-    
-    // Stream file
-    const fileStream = fs.createReadStream(filePath);
+    res.setHeader('Accept-Ranges', 'bytes'); // Enable range requests for resume support
+    res.setHeader('Cache-Control', 'public, max-age=10800'); // Allow caching for 3 hours
+    res.setHeader('Connection', 'keep-alive');
+
+    // Stream file with optimized buffer (256KB chunks for better speed)
+    const fileStream = fs.createReadStream(filePath, { highWaterMark: 256 * 1024 });
     fileStream.pipe(res);
-    
+
     fileStream.on('error', (err) => {
         logger.error('File stream error:', err);
+        markFileAsInactive(decodedFilename);
         if (!res.headersSent) {
             res.status(500).json({ error: 'Failed to stream file' });
         }
     });
-    
+
     fileStream.on('end', () => {
-        logger.info(`File served successfully: ${decodedFilename} to IP ${req.ip}`);
-        // Optional: delete after serving (but keep for 1 hour as per policy)
+        logger.info(`File streamed successfully: ${decodedFilename} to IP ${req.ip}`);
     });
-    
-    // Cleanup on error
+
+    // Mark file as inactive when connection closes (download finished or aborted)
     res.on('finish', () => {
-        if (res.statusCode >= 400) {
-            try {
-                fs.unlinkSync(filePath);
-            } catch {}
+        markFileAsInactive(decodedFilename);
+        if (res.statusCode === 200) {
+            logger.info(`Download completed successfully: ${decodedFilename} (${formatFileSize(stats.size)})`);
         }
     });
+
+    // Handle client disconnect
+    res.on('close', () => {
+        if (!res.writableEnded) {
+            logger.warn(`Download aborted by client: ${decodedFilename}`);
+            markFileAsInactive(decodedFilename);
+        }
+    });
+});
+
+// Serve thumbnails
+app.get('/api/thumbnail/:filename', (req, res) => {
+    const { filename } = req.params;
+
+    // Security: validate filename
+    if (!filename || filename.length > 200 || filename.includes('..') || filename.includes('/') || filename.includes('\\')) {
+        return res.status(400).json({ error: 'Invalid filename' });
+    }
+
+    const filePath = path.join(thumbnailsDir, filename);
+
+    if (!fs.existsSync(filePath)) {
+        logger.warn(`Thumbnail not found: ${filename}`);
+        return res.status(404).json({ error: 'Thumbnail not found' });
+    }
+
+    // Validate file extension
+    const ext = path.extname(filename).toLowerCase();
+    const allowedExts = ['.jpg', '.jpeg', '.png', '.webp'];
+    if (!allowedExts.includes(ext)) {
+        logger.warn(`Invalid thumbnail extension: ${ext}`);
+        return res.status(415).json({ error: 'Unsupported image type' });
+    }
+
+    // Set appropriate content type
+    const mimeTypes = {
+        '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
+        '.png': 'image/png',
+        '.webp': 'image/webp'
+    };
+
+    const stats = fs.statSync(filePath);
+    res.setHeader('Content-Type', mimeTypes[ext]);
+    res.setHeader('Content-Length', stats.size.toString());
+    res.setHeader('Cache-Control', 'public, max-age=86400'); // Cache for 24 hours
+    res.setHeader('Accept-Ranges', 'bytes');
+
+    // Stream the thumbnail
+    const fileStream = fs.createReadStream(filePath);
+    fileStream.pipe(res);
+
+    fileStream.on('error', (err) => {
+        logger.error('Thumbnail stream error:', err);
+        if (!res.headersSent) {
+            res.status(500).json({ error: 'Failed to serve thumbnail' });
+        }
+    });
+
+    logger.info(`Thumbnail served: ${filename} to IP ${req.ip}`);
 });
 
 // Enhanced error handling

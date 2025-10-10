@@ -1,6 +1,25 @@
 User-agent: *
 Allow: /
-Disallow: /api/
 Disallow: /downloads/
+Disallow: /thumbnails/
+Disallow: /node_modules/
+Disallow: /api/
+Disallow: /reddit-downloader.html
 
-Sitemap: https://yourdomain.com/sitemap.xml
+# Block specific bots
+User-agent: GPTBot
+Disallow: /
+
+User-agent: ChatGPT-User
+Disallow: /
+
+User-agent: CCBot
+Disallow: /
+
+User-agent: anthropic-ai
+Disallow: /
+
+User-agent: Claude-Web
+Disallow: /
+
+Sitemap: https://savevideos.pk/sitemap.xml

@@ -306,7 +306,7 @@
         <div class="container">
             <div class="header">
                 <h1 class="title">Video Downloader</h1>
-                <p class="subtitle">Download videos from YouTube, Instagram, Facebook, TikTok, LinkedIn & Reddit</p>
+                <p class="subtitle">Download videos from YouTube, Instagram, Facebook, TikTok & LinkedIn</p>
             </div>
             
             <div class="download-form">
@@ -349,11 +349,7 @@
                         <i class="fab fa-linkedin" style="color: #0077b5;"></i>
                         LinkedIn
                     </div>
-                    <div class="platform">
-                        <i class="fab fa-reddit" style="color: #ff4500;"></i>
-                        Reddit
                     </div>
-                </div>
                 
                 <button @click="fetchVideo" :disabled="!isValidUrl || loading" class="download-btn">
                     <div v-if="loading" class="loading"></div>
@@ -404,6 +400,8 @@
             </div>
         </div>
     </div>
+
+    <script async src="https://analytics.savevideos.pk/tracker.js" data-ackee-server="https://analytics.savevideos.pk" data-ackee-domain-id="56f46185-e6d5-4dff-a3ad-12271efea769"></script>
 
     <script>
         const { createApp } = Vue;

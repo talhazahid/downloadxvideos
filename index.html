@@ -4,21 +4,25 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Free Video Downloader - Download Videos from YouTube, Instagram, TikTok & More</title>
-    <meta name="description" content="Download videos free from YouTube, Instagram, Facebook, TikTok, Twitter, Reddit & LinkedIn. Fast, easy, HD quality. No registration required.">
+    <meta name="description" content="Download videos free from YouTube, Instagram, Facebook, TikTok, Twitter & LinkedIn. Fast, easy, HD quality. No registration required.">
+
+    <!-- Favicon -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='grad' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' style='stop-color:%23667eea;stop-opacity:1' /%3E%3Cstop offset='100%25' style='stop-color:%23764ba2;stop-opacity:1' /%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='100' height='100' rx='20' fill='url(%23grad)'/%3E%3Cpath d='M30 35 L30 65 L65 50 Z' fill='white'/%3E%3Cpath d='M45 55 L70 70 L70 75 L40 60 Z' fill='white' opacity='0.8'/%3E%3C/svg%3E">
 
     <!-- Open Graph Tags -->
     <meta property="og:title" content="Free Video Downloader - Download Videos Online">
     <meta property="og:description" content="Download videos from all major social media platforms. Fast, free, and easy to use.">
     <meta property="og:type" content="website">
     <meta property="og:image" content="/og-image.jpg">
-
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1039785764922996"
+     crossorigin="anonymous"></script>
     <!-- JSON-LD Structured Data -->
     <script type="application/ld+json">
     {
         "@context": "https://schema.org",
         "@type": "WebApplication",
         "name": "Video Downloader",
-        "description": "Free online video downloader for YouTube, Instagram, Facebook, TikTok, Twitter, Reddit, and LinkedIn",
+        "description": "Free online video downloader for YouTube, Instagram, Facebook, TikTok, Twitter, and LinkedIn",
         "applicationCategory": "MultimediaApplication",
         "offers": {
             "@type": "Offer",
@@ -28,6 +32,9 @@
         "operatingSystem": "All"
     }
     </script>
+
+    <!-- Ackee Analytics -->
+    <script async src="https://analytics.savevideos.pk/tracker.js" data-ackee-server="https://analytics.savevideos.pk" data-ackee-domain-id="56f46185-e6d5-4dff-a3ad-12271efea769"></script>
 
     <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
     <script src="https://unpkg.com/axios/dist/axios.min.js"></script>
@@ -47,45 +54,67 @@
         }
 
         nav {
-            background: rgba(255, 255, 255, 0.95);
+            background: white;
             padding: 1rem 0;
-            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
             position: sticky;
             top: 0;
             z-index: 100;
         }
 
         .nav-container {
-            max-width: 1200px;
+            max-width: 100%;
             margin: 0 auto;
             padding: 0 2rem;
             display: flex;
             flex-wrap: wrap;
-            gap: 1rem;
+            gap: 2rem;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .mobile-menu-toggle {
+            display: none;
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 0.75rem 1.5rem;
+            border-radius: 8px;
+            font-size: 1rem;
+            cursor: pointer;
+            align-items: center;
+            gap: 0.5rem;
+            font-weight: 500;
+        }
+
+        .nav-links {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 2rem;
             align-items: center;
             justify-content: center;
         }
 
         .nav-link {
-            padding: 0.5rem 1rem;
-            color: #667eea;
+            padding: 0.5rem 0;
+            color: #333;
             text-decoration: none;
-            border-radius: 8px;
-            transition: all 0.3s ease;
+            transition: all 0.2s ease;
             font-weight: 500;
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
+            font-size: 0.95rem;
+            white-space: nowrap;
+            border-bottom: 2px solid transparent;
         }
 
         .nav-link:hover {
-            background: #667eea;
-            color: white;
+            color: #667eea;
+            border-bottom-color: #667eea;
         }
 
         .nav-link.active {
-            background: #667eea;
-            color: white;
+            color: #667eea;
+            border-bottom-color: #667eea;
+            font-weight: 600;
         }
 
         .container {
@@ -389,8 +418,74 @@
         }
 
         @media (max-width: 768px) {
+            .container {
+                padding: 1rem;
+            }
+
             .title {
+                font-size: 1.75rem;
+            }
+
+            .subtitle {
+                font-size: 1rem;
+            }
+
+            .header-icon {
                 font-size: 2rem;
+            }
+
+            .nav-container {
+                flex-direction: column;
+                padding: 0 1rem;
+            }
+
+            .mobile-menu-toggle {
+                display: flex;
+                width: 100%;
+                justify-content: center;
+            }
+
+            .nav-links {
+                display: none;
+                flex-direction: column;
+                width: 100%;
+                gap: 0.5rem;
+            }
+
+            .nav-links.active {
+                display: flex;
+            }
+
+            .nav-link {
+                width: 100%;
+                justify-content: center;
+                padding: 0.75rem 1rem;
+                font-size: 0.95rem;
+            }
+
+            .url-input {
+                font-size: 16px; /* Prevents zoom on iOS */
+                padding: 0.875rem 5.5rem 0.875rem 0.875rem;
+            }
+
+            .paste-btn, .clear-btn {
+                right: 0.75rem;
+                padding: 0.4rem 0.75rem;
+                font-size: 0.85rem;
+            }
+
+            .download-btn {
+                font-size: 1rem;
+                padding: 0.875rem 1.5rem;
+            }
+
+            .download-form {
+                padding: 1.5rem;
+            }
+
+            .platform {
+                font-size: 0.85rem;
+                padding: 0.4rem 0.75rem;
             }
 
             .video-info {
@@ -400,22 +495,74 @@
             .video-thumbnail {
                 width: 100%;
             }
+
+            .video-details h3 {
+                font-size: 1.1rem;
+            }
+
+            .video-details p {
+                font-size: 0.9rem;
+            }
+
+            .download-options {
+                grid-template-columns: 1fr;
+            }
+
+            .quality-option {
+                font-size: 0.9rem;
+            }
+
+            .final-download-btn {
+                font-size: 1rem;
+            }
+
+            .content-section {
+                padding: 2rem 1.5rem;
+            }
+
+            .content-section h1 {
+                font-size: 1.75rem;
+            }
+
+            .content-section h2 {
+                font-size: 1.4rem;
+            }
+
+            .content-section p, .content-section li {
+                font-size: 0.95rem;
+            }
+
+            .faq-item {
+                font-size: 0.95rem;
+            }
         }
     </style>
 </head>
 <body>
     <nav>
         <div class="nav-container">
-            <a href="/index.html" class="nav-link active"><i class="fas fa-home"></i> Home</a>
-            <a href="/youtube-downloader.html" class="nav-link"><i class="fab fa-youtube"></i> YouTube</a>
-            <a href="/facebook-downloader.html" class="nav-link"><i class="fab fa-facebook"></i> Facebook</a>
-            <a href="/instagram-downloader.html" class="nav-link"><i class="fab fa-instagram"></i> Instagram</a>
-            <a href="/tiktok-downloader.html" class="nav-link"><i class="fab fa-tiktok"></i> TikTok</a>
-            <a href="/twitter-downloader.html" class="nav-link"><i class="fab fa-twitter"></i> Twitter</a>
-            <a href="/reddit-downloader.html" class="nav-link"><i class="fab fa-reddit"></i> Reddit</a>
-            <a href="/linkedin-downloader.html" class="nav-link"><i class="fab fa-linkedin"></i> LinkedIn</a>
+            <button class="mobile-menu-toggle" onclick="toggleMobileMenu()">
+                <i class="fas fa-bars"></i>
+                <span>Menu</span>
+            </button>
+            <div class="nav-links" id="navLinks">
+                <a href="/index.html" class="nav-link active">Home</a>
+                <a href="/youtube-downloader.html" class="nav-link">YouTube Downloader</a>
+                <a href="/facebook-downloader.html" class="nav-link">Facebook Downloader</a>
+                <a href="/instagram-downloader.html" class="nav-link">Instagram Downloader</a>
+                <a href="/tiktok-downloader.html" class="nav-link">TikTok Downloader</a>
+                <a href="/twitter-downloader.html" class="nav-link">Twitter Downloader</a>
+                <a href="/linkedin-downloader.html" class="nav-link">LinkedIn Downloader</a>
+            </div>
         </div>
     </nav>
+
+    <script>
+        function toggleMobileMenu() {
+            const navLinks = document.getElementById('navLinks');
+            navLinks.classList.toggle('active');
+        }
+    </script>
 
     <div id="app">
         <div class="container">
@@ -426,11 +573,10 @@
                     <i class="fab fa-facebook header-icon"></i>
                     <i class="fab fa-tiktok header-icon"></i>
                     <i class="fab fa-twitter header-icon"></i>
-                    <i class="fab fa-reddit header-icon"></i>
                     <i class="fab fa-linkedin header-icon"></i>
                 </div>
                 <h1 class="title">Free Video Downloader</h1>
-                <p class="subtitle">Download videos from YouTube, Instagram, Facebook, TikTok, LinkedIn & Reddit</p>
+                <p class="subtitle">Download videos from YouTube, Instagram, Facebook, TikTok & LinkedIn</p>
             </div>
 
             <div class="download-form">
@@ -473,11 +619,7 @@
                         <i class="fab fa-linkedin" style="color: #0077b5;"></i>
                         LinkedIn
                     </div>
-                    <div class="platform">
-                        <i class="fab fa-reddit" style="color: #ff4500;"></i>
-                        Reddit
                     </div>
-                </div>
 
                 <button @click="fetchVideo" :disabled="!isValidUrl || loading" class="download-btn">
                     <div v-if="loading" class="loading"></div>
@@ -530,7 +672,7 @@
             <div class="content-section">
                 <h1>Download Videos Free Online from All Major Platforms</h1>
 
-                <p>Welcome to the most comprehensive free video downloader available online. Our platform supports downloading videos from YouTube, Instagram, Facebook, TikTok, Twitter, Reddit, and LinkedIn - all in one place. No registration required, no watermarks, and completely free to use.</p>
+                <p>Welcome to the most comprehensive free video downloader available online. Our platform supports downloading videos from YouTube, Instagram, Facebook, TikTok, Twitter, and LinkedIn - all in one place. No registration required, no watermarks, and completely free to use.</p>
 
                 <p>Our advanced video downloader technology allows you to save videos in HD quality, 4K resolution, and multiple formats including MP4, WebM, and more. Whether you need to download a YouTube tutorial, save an Instagram reel, grab a TikTok video, or archive important content from any social media platform, we've got you covered.</p>
 
@@ -540,7 +682,7 @@
 
                 <h2>Key Features</h2>
                 <ul>
-                    <li>Support for all major social media platforms (YouTube, Instagram, Facebook, TikTok, Twitter, Reddit, LinkedIn)</li>
+                    <li>Support for all major social media platforms (YouTube, Instagram, Facebook, TikTok, Twitter, LinkedIn)</li>
                     <li>Download videos in HD, Full HD, and 4K quality</li>
                     <li>No watermarks on downloaded videos</li>
                     <li>Fast download speeds with optimized servers</li>
@@ -575,7 +717,7 @@
 
                 <div class="faq-item">
                     <div class="faq-question">What platforms are supported?</div>
-                    <div class="faq-answer">We support YouTube, Instagram, Facebook, TikTok, Twitter, Reddit, and LinkedIn. More platforms are added regularly.</div>
+                    <div class="faq-answer">We support YouTube, Instagram, Facebook, TikTok, Twitter, and LinkedIn. More platforms are added regularly.</div>
                 </div>
 
                 <div class="faq-item">
