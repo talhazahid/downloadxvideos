@@ -312,12 +312,7 @@ async function checkYtDlp() {
 // Enhanced URL validation with command injection protection
 function validateUrl(url) {
     try {
-        // Prevent command injection attempts
-        const dangerousChars = ['`', '$', '|', ';', '&', '\n', '\r', '(', ')', '{', '}'];
-        if (dangerousChars.some(char => url.includes(char))) {
-            return { valid: false, error: 'URL contains invalid characters' };
-        }
-
+        // First parse the URL to validate it
         const parsed = new URL(url);
 
         // Protocol validation
@@ -325,7 +320,22 @@ function validateUrl(url) {
             return { valid: false, error: 'URL must be HTTP or HTTPS' };
         }
 
-        // Block internal/private IPs
+        // Prevent command injection - check for dangerous characters OUTSIDE of query parameters
+        // Dangerous chars that could break out of quotes: backtick, $() command substitution, newlines
+        const veryDangerousChars = ['`', '$(', '\n', '\r', '${'];
+        if (veryDangerousChars.some(char => url.includes(char))) {
+            return { valid: false, error: 'URL contains invalid characters' };
+        }
+
+        // Check for shell metacharacters in the URL path/hostname (not in query string)
+        // Query strings can have &, =, etc. which are safe when URL is in quotes
+        const urlWithoutQuery = `${parsed.protocol}//${parsed.hostname}${parsed.pathname}`;
+        const shellMetaInPath = ['|', ';', '(', ')', '{', '}', '<', '>'];
+        if (shellMetaInPath.some(char => urlWithoutQuery.includes(char))) {
+            return { valid: false, error: 'URL path contains invalid characters' };
+        }
+
+        // Block internal/private IPs (SSRF protection)
         const hostname = parsed.hostname.toLowerCase();
         if (hostname.includes('localhost') ||
             hostname === '127.0.0.1' ||
@@ -342,8 +352,8 @@ function validateUrl(url) {
             return { valid: false, error: 'URL too long' };
         }
 
-        // Additional security checks
-        if (url.includes('<script') || url.includes('javascript:')) {
+        // XSS protection
+        if (url.toLowerCase().includes('<script') || url.toLowerCase().includes('javascript:')) {
             return { valid: false, error: 'Potentially malicious URL' };
         }
 
