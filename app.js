@@ -29,6 +29,10 @@ const createVideoDownloaderApp = (platformFilter = null) => {
                 try {
                     const url = new URL(this.videoUrl);
                     if (this.platformFilter) {
+                        // Handle Twitter/X special case - both twitter.com and x.com are valid
+                        if (this.platformFilter === 'twitter.com') {
+                            return url.hostname.includes('twitter.com') || url.hostname.includes('x.com');
+                        }
                         return url.hostname.includes(this.platformFilter);
                     }
                     return this.supportedPlatforms.some(platform =>
