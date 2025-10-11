@@ -363,6 +363,127 @@ function validateUrl(url) {
     }
 }
 
+// Helper function to fetch YouTube video info via RapidAPI yt-api
+async function getYouTubeVideoInfoViaAPI(url) {
+    try {
+        // Extract video ID from YouTube URL
+        const videoId = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([a-zA-Z0-9_-]+)/)?.[1];
+        if (!videoId) {
+            throw new Error('Invalid YouTube URL - could not extract video ID');
+        }
+
+        logger.info(`Fetching YouTube video via RapidAPI: ${videoId}`);
+
+        // Use yt-api.p.rapidapi.com
+        const https = require('https');
+
+        return new Promise((resolve, reject) => {
+            const options = {
+                method: 'GET',
+                hostname: 'yt-api.p.rapidapi.com',
+                port: null,
+                path: `/dl?id=${videoId}`,
+                headers: {
+                    'x-rapidapi-key': process.env.RAPIDAPI_KEY || 'YOUR_RAPIDAPI_KEY',
+                    'x-rapidapi-host': 'yt-api.p.rapidapi.com'
+                },
+                timeout: 30000
+            };
+
+            const req = https.request(options, function (res) {
+                const chunks = [];
+
+                res.on('data', function (chunk) {
+                    chunks.push(chunk);
+                });
+
+                res.on('end', function () {
+                    const body = Buffer.concat(chunks);
+                    const data = JSON.parse(body.toString());
+
+                    if (data.status !== 'OK') {
+                        return reject(new Error(data.message || 'Failed to fetch YouTube video'));
+                    }
+
+                    // Transform RapidAPI response to our format
+                    const formats = [];
+
+                    // Add combined format (video+audio in one file)
+                    if (data.formats && data.formats.length > 0) {
+                        data.formats.forEach(format => {
+                            formats.push({
+                                quality: format.qualityLabel || 'Unknown',
+                                format: 'MP4',
+                                size: '',
+                                format_id: `rapidapi_${format.itag}`,
+                                height: format.height,
+                                fps: format.fps || 30,
+                                direct_url: format.url,
+                                has_direct_url: true
+                            });
+                        });
+                    }
+
+                    // Add adaptive formats (separate video and audio)
+                    if (data.adaptiveFormats && data.adaptiveFormats.length > 0) {
+                        data.adaptiveFormats.forEach(format => {
+                            if (format.mimeType && format.mimeType.startsWith('video')) {
+                                formats.push({
+                                    quality: format.qualityLabel || 'Unknown',
+                                    format: format.mimeType.includes('mp4') ? 'MP4' : 'WEBM',
+                                    size: '',
+                                    format_id: `rapidapi_adaptive_${format.itag}`,
+                                    height: format.height,
+                                    fps: format.fps || 30,
+                                    direct_url: format.url,
+                                    has_direct_url: true
+                                });
+                            }
+                        });
+                    }
+
+                    // Find best thumbnail
+                    const thumbnail = data.thumbnail && data.thumbnail.length > 0
+                        ? data.thumbnail[data.thumbnail.length - 1].url
+                        : null;
+
+                    const result = {
+                        title: data.title || 'Unknown Title',
+                        duration: formatDuration(parseInt(data.lengthSeconds) || 0),
+                        thumbnail: thumbnail || 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="200" height="120"%3E%3Crect fill="%23FF0000" width="200" height="120"/%3E%3Ctext fill="white" font-size="16" x="50%25" y="50%25" dominant-baseline="middle" text-anchor="middle"%3EYouTube Video%3C/text%3E%3C/svg%3E',
+                        uploader: data.channelTitle || 'Unknown',
+                        view_count: parseInt(data.viewCount) || 0,
+                        formats: formats.slice(0, 15), // Limit to 15 formats
+                        platform: 'YouTube',
+                        id: videoId,
+                        upload_date: data.publishDate || data.uploadDate,
+                        extracted_at: new Date().toISOString(),
+                        via_api: true // Mark that this was fetched via API
+                    };
+
+                    logger.info(`YouTube video fetched via RapidAPI: ${result.title.substring(0, 50)}...`);
+                    resolve(result);
+                });
+            });
+
+            req.on('error', function (err) {
+                logger.error('RapidAPI request error:', err);
+                reject(err);
+            });
+
+            req.on('timeout', function () {
+                req.destroy();
+                reject(new Error('RapidAPI request timeout'));
+            });
+
+            req.end();
+        });
+    } catch (error) {
+        logger.error(`YouTube RapidAPI extraction failed for ${url}:`, error);
+        throw error;
+    }
+}
+
 // Helper function to extract video info with validation
 async function getVideoInfo(url) {
     const validation = validateUrl(url);
@@ -371,28 +492,156 @@ async function getVideoInfo(url) {
     }
 
     try {
-        // Detect platform - use Reddit API directly for Reddit URLs
+        // Detect platform
         const platform = detectPlatform(url);
 
+        // YouTube extraction now handled by client-side (client-extractors.js)
+        // RapidAPI disabled - using client-side innertube API instead
+        // if (platform === 'YouTube') {
+        //     try {
+        //         return await getYouTubeVideoInfoViaAPI(url);
+        //     } catch (apiError) {
+        //         logger.warn(`RapidAPI failed for YouTube, falling back to yt-dlp: ${apiError.message}`);
+        //         // Continue to yt-dlp fallback below
+        //     }
+        // }
+
+        // Use Reddit API directly for Reddit URLs
         if (platform === 'Reddit') {
             return await getRedditVideoInfo(url);
         }
 
-        // For all other platforms, use yt-dlp
-        const command = `yt-dlp --dump-json --no-playlist --restrict-filenames --write-subs --write-thumbnail "${url}"`;
-        const { stdout, stderr } = await execAsync(command, { timeout: 90000 });
-        
-        if (stderr) {
-            logger.warn(`yt-dlp stderr for ${url}: ${stderr}`);
+        // Use Facebook-specific handler for Facebook URLs
+        if (platform === 'Facebook') {
+            try {
+                return await getFacebookVideoInfo(url);
+            } catch (fbError) {
+                logger.warn(`Facebook extraction failed, falling back to yt-dlp: ${fbError.message}`);
+                // Continue to yt-dlp fallback below
+            }
         }
-        
-        const lines = stdout.trim().split('\n');
-        const jsonLine = lines.find(line => line.trim().startsWith('{'));
-        if (!jsonLine) {
-            throw new Error('No JSON output from yt-dlp');
+
+        // Try multiple strategies with fallback
+        let info = null;
+        let lastError = null;
+
+        // Strategy 1: iOS player client (best for avoiding bot detection)
+        try {
+            logger.info(`Trying iOS player client for: ${url}`);
+            const command1 = `yt-dlp --dump-json --no-playlist --restrict-filenames --write-subs --write-thumbnail --extractor-args "youtube:player_client=ios,web;player_skip=webpage,configs" "${url}"`;
+            const { stdout: stdout1, stderr: stderr1 } = await execAsync(command1, { timeout: 90000 });
+
+            if (stderr1 && !stderr1.includes('WARNING')) {
+                logger.warn(`iOS client stderr: ${stderr1}`);
+            }
+
+            const lines1 = stdout1.trim().split('\n');
+            const jsonLine1 = lines1.find(line => line.trim().startsWith('{'));
+            if (jsonLine1) {
+                info = JSON.parse(jsonLine1);
+                logger.info(`iOS client success for: ${url}`);
+            }
+        } catch (err) {
+            lastError = err;
+            logger.warn(`iOS client failed: ${err.message}`);
         }
-        
-        const info = JSON.parse(jsonLine);
+
+        // Strategy 2: Android player client
+        if (!info) {
+            try {
+                logger.info(`Trying Android player client for: ${url}`);
+                const command2 = `yt-dlp --dump-json --no-playlist --restrict-filenames --write-subs --write-thumbnail --extractor-args "youtube:player_client=android,web" "${url}"`;
+                const { stdout: stdout2, stderr: stderr2 } = await execAsync(command2, { timeout: 90000 });
+
+                if (stderr2 && !stderr2.includes('WARNING')) {
+                    logger.warn(`Android client stderr: ${stderr2}`);
+                }
+
+                const lines2 = stdout2.trim().split('\n');
+                const jsonLine2 = lines2.find(line => line.trim().startsWith('{'));
+                if (jsonLine2) {
+                    info = JSON.parse(jsonLine2);
+                    logger.info(`Android client success for: ${url}`);
+                }
+            } catch (err) {
+                lastError = err;
+                logger.warn(`Android client failed: ${err.message}`);
+            }
+        }
+
+        // Strategy 3: Standard web client (original method)
+        if (!info) {
+            try {
+                logger.info(`Trying standard web client for: ${url}`);
+                const command3 = `yt-dlp --dump-json --no-playlist --restrict-filenames --write-subs --write-thumbnail "${url}"`;
+                const { stdout: stdout3, stderr: stderr3 } = await execAsync(command3, { timeout: 90000 });
+
+                if (stderr3 && !stderr3.includes('WARNING')) {
+                    logger.warn(`Web client stderr: ${stderr3}`);
+                }
+
+                const lines3 = stdout3.trim().split('\n');
+                const jsonLine3 = lines3.find(line => line.trim().startsWith('{'));
+                if (jsonLine3) {
+                    info = JSON.parse(jsonLine3);
+                    logger.info(`Web client success for: ${url}`);
+                }
+            } catch (err) {
+                lastError = err;
+                logger.warn(`Web client failed: ${err.message}`);
+            }
+        }
+
+        // Strategy 4: TV client (often bypasses restrictions)
+        if (!info) {
+            try {
+                logger.info(`Trying TV client for: ${url}`);
+                const command4 = `yt-dlp --dump-json --no-playlist --restrict-filenames --write-subs --write-thumbnail --extractor-args "youtube:player_client=tv" "${url}"`;
+                const { stdout: stdout4, stderr: stderr4 } = await execAsync(command4, { timeout: 90000 });
+
+                if (stderr4 && !stderr4.includes('WARNING')) {
+                    logger.warn(`TV client stderr: ${stderr4}`);
+                }
+
+                const lines4 = stdout4.trim().split('\n');
+                const jsonLine4 = lines4.find(line => line.trim().startsWith('{'));
+                if (jsonLine4) {
+                    info = JSON.parse(jsonLine4);
+                    logger.info(`TV client success for: ${url}`);
+                }
+            } catch (err) {
+                lastError = err;
+                logger.warn(`TV client failed: ${err.message}`);
+            }
+        }
+
+        // Strategy 5: MediaConnect client (final fallback)
+        if (!info) {
+            try {
+                logger.info(`Trying MediaConnect client for: ${url}`);
+                const command5 = `yt-dlp --dump-json --no-playlist --restrict-filenames --write-subs --write-thumbnail --extractor-args "youtube:player_client=mediaconnect" "${url}"`;
+                const { stdout: stdout5, stderr: stderr5 } = await execAsync(command5, { timeout: 90000 });
+
+                if (stderr5 && !stderr5.includes('WARNING')) {
+                    logger.warn(`MediaConnect client stderr: ${stderr5}`);
+                }
+
+                const lines5 = stdout5.trim().split('\n');
+                const jsonLine5 = lines5.find(line => line.trim().startsWith('{'));
+                if (jsonLine5) {
+                    info = JSON.parse(jsonLine5);
+                    logger.info(`MediaConnect client success for: ${url}`);
+                }
+            } catch (err) {
+                lastError = err;
+                logger.warn(`MediaConnect client failed: ${err.message}`);
+            }
+        }
+
+        // If all strategies failed, throw the last error
+        if (!info) {
+            throw lastError || new Error('All 5 extraction strategies failed');
+        }
 
         const thumbnailUrl = info.thumbnail || (info.thumbnails && info.thumbnails[0] ? info.thumbnails[0].url : null);
         const fallbackThumbnail = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="200" height="120"%3E%3Crect fill="%23667eea" width="200" height="120"/%3E%3Ctext fill="white" font-size="16" x="50%25" y="50%25" dominant-baseline="middle" text-anchor="middle"%3ENo Preview%3C/text%3E%3C/svg%3E';
@@ -403,14 +652,15 @@ async function getVideoInfo(url) {
             localThumbnail = await downloadThumbnail(thumbnailUrl, info.id);
         }
 
+        // Use the platform detected earlier (line 496)
         const result = {
             title: info.title || 'Unknown Title',
             duration: info.duration ? formatDuration(info.duration) : 'Unknown',
             thumbnail: localThumbnail || thumbnailUrl || fallbackThumbnail,
             uploader: info.uploader || 'Unknown',
             view_count: info.view_count || 0,
-            formats: extractFormats(info.formats || []),
-            platform: detectPlatform(url),
+            formats: extractFormats(info.formats || [], platform),
+            platform: platform,
             id: info.id,
             upload_date: info.upload_date,
             extracted_at: new Date().toISOString()
@@ -620,7 +870,7 @@ async function getRedditVideoInfo(url) {
                 thumbnail: info.thumbnail || 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="200" height="120"%3E%3Crect fill="%23FF4500" width="200" height="120"/%3E%3Ctext fill="white" font-size="16" x="50%25" y="50%25" dominant-baseline="middle" text-anchor="middle"%3EReddit Video%3C/text%3E%3C/svg%3E',
                 uploader: info.uploader || 'Unknown',
                 view_count: info.view_count || 0,
-                formats: extractFormats(info.formats || []),
+                formats: extractFormats(info.formats || [], 'Reddit'),
                 platform: 'Reddit',
                 id: postId,
                 upload_date: info.upload_date,
@@ -667,7 +917,9 @@ function formatRedditResponse(post, videoData, postId) {
             format_id: 'reddit_video',
             height: videoData.height,
             fps: 30,
-            video_url: videoData.fallback_url,
+            video_url: videoData.fallback_url, // Keep for server-side download
+            direct_url: videoData.fallback_url, // Add for client-side direct download
+            has_direct_url: true, // Reddit always has direct URLs
             has_audio: videoData.has_audio
         }],
         platform: 'Reddit',
@@ -681,28 +933,32 @@ function formatRedditResponse(post, videoData, postId) {
     };
 }
 
-// Enhanced format extraction
-function extractFormats(formats) {
+// Enhanced format extraction with direct URLs
+function extractFormats(formats, platform = null) {
     if (!formats || formats.length === 0) {
         return [{ quality: 'Unknown', format: 'MP4', size: 'Unknown size', format_id: 'best' }];
     }
-    
+
     const videoFormats = formats.filter(f =>
         f.vcodec !== 'none' &&
         ['mp4', 'webm', 'mkv', 'm4a'].includes(f.ext)
     );
-    
+
     const audioFormats = formats.filter(f =>
         f.vcodec === 'none' && f.acodec !== 'none'
     );
-    
+
     const result = [];
-    
+
+    // For Instagram and Facebook, disable direct download to force server-side audio merging
+    const disableDirectDownload = platform === 'Instagram' || platform === 'Facebook';
+    logger.info(`extractFormats: platform="${platform}", disableDirectDownload=${disableDirectDownload}`);
+
     // Get all unique heights/qualities available
     const availableHeights = [...new Set(videoFormats.map(f => f.height).filter(h => h))];
     availableHeights.sort((a, b) => b - a); // Sort descending
 
-    // Add formats for each available quality
+    // Add formats for each available quality with direct URLs
     availableHeights.forEach(height => {
         const format = videoFormats.find(f => f.height === height);
         if (format) {
@@ -717,7 +973,9 @@ function extractFormats(formats) {
                 size: '',
                 format_id: format.format_id,
                 height: format.height,
-                fps: format.fps || 30
+                fps: format.fps || 30,
+                direct_url: disableDirectDownload ? null : (format.url || null), // Disable for Instagram
+                has_direct_url: disableDirectDownload ? false : !!format.url // Force server download for Instagram
             });
         }
     });
@@ -737,11 +995,13 @@ function extractFormats(formats) {
                     size: '',
                     format_id: format.format_id,
                     height: null,
-                    fps: format.fps || 30
+                    fps: format.fps || 30,
+                    direct_url: disableDirectDownload ? null : (format.url || null),
+                    has_direct_url: disableDirectDownload ? false : !!format.url
                 });
             });
     }
-    
+
     // Add best audio format
     if (audioFormats.length > 0) {
         const bestAudio = audioFormats.reduce((prev, curr) =>
@@ -752,10 +1012,12 @@ function extractFormats(formats) {
             format: (bestAudio.ext || 'M4A').toUpperCase(),
             size: '',
             format_id: bestAudio.format_id,
-            abr: bestAudio.abr || 'Unknown'
+            abr: bestAudio.abr || 'Unknown',
+            direct_url: disableDirectDownload ? null : (bestAudio.url || null),
+            has_direct_url: disableDirectDownload ? false : !!bestAudio.url
         });
     }
-    
+
     // Add best overall format as fallback
     if (result.length === 0) {
         const best = formats.reduce((prev, curr) => {
@@ -767,7 +1029,9 @@ function extractFormats(formats) {
             quality: best.height ? `${best.height}p` : 'Best Available',
             format: (best.ext || 'MP4').toUpperCase(),
             size: '',
-            format_id: best.format_id
+            format_id: best.format_id,
+            direct_url: disableDirectDownload ? null : (best.url || null),
+            has_direct_url: disableDirectDownload ? false : !!best.url
         });
     }
     
@@ -1031,23 +1295,34 @@ app.post('/api/video/download', async (req, res) => {
             }
         }
 
-        // For non-Reddit platforms, use yt-dlp normally
+        // For non-Reddit platforms, use yt-dlp with iOS player client (best bypass)
+        const botBypassArgs = '--extractor-args "youtube:player_client=ios,web;player_skip=webpage,configs"';
         let command;
-        if (quality === 'Audio Only') {
-            command = `yt-dlp -f "bestaudio" --extract-audio --audio-format mp3 --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
+
+        // Special handling for Instagram and Facebook - always merge video+audio
+        if (platform === 'Instagram' || platform === 'Facebook') {
+            // Instagram/Facebook often have separate video/audio streams - force merging
+            if (quality === 'Audio Only') {
+                command = `yt-dlp -f "bestaudio" --extract-audio --audio-format mp3 --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
+            } else {
+                // For Instagram/Facebook, use best format with audio merged - ffmpeg will handle merging automatically
+                command = `yt-dlp -f "bestvideo+bestaudio/best" --merge-output-format mp4 --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
+            }
+        } else if (quality === 'Audio Only') {
+            command = `yt-dlp -f "bestaudio" --extract-audio --audio-format mp3 ${botBypassArgs} --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
         } else if (format_id) {
             // When a specific format is selected, merge it with best audio
-            command = `yt-dlp -f "${format_id}+bestaudio/best" --recode-video mp4 --postprocessor-args "ffmpeg:-c:v libx264 -c:a aac -movflags +faststart" --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
+            command = `yt-dlp -f "${format_id}+bestaudio/best" ${botBypassArgs} --recode-video mp4 --postprocessor-args "ffmpeg:-c:v libx264 -c:a aac -movflags +faststart" --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
         } else if (quality && quality.endsWith('p')) {
             const height = parseInt(quality.replace('p', ''));
             if (height > 0 && height <= 2160) {
                 // Download exact quality or best available below it
-                command = `yt-dlp -f "bestvideo[height=${height}][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height=${height}]+bestaudio/bestvideo[height<=${height}][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height<=${height}]+bestaudio/best[height<=${height}]" --recode-video mp4 --postprocessor-args "ffmpeg:-c:v libx264 -c:a aac -movflags +faststart" --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
+                command = `yt-dlp -f "bestvideo[height=${height}][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height=${height}]+bestaudio/bestvideo[height<=${height}][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height<=${height}]+bestaudio/best[height<=${height}]" ${botBypassArgs} --recode-video mp4 --postprocessor-args "ffmpeg:-c:v libx264 -c:a aac -movflags +faststart" --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
             } else {
-                command = `yt-dlp -f "bestvideo[height=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height=720]+bestaudio/bestvideo[height<=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height<=720]+bestaudio/best[height<=720]" --recode-video mp4 --postprocessor-args "ffmpeg:-c:v libx264 -c:a aac -movflags +faststart" --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
+                command = `yt-dlp -f "bestvideo[height=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height=720]+bestaudio/bestvideo[height<=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height<=720]+bestaudio/best[height<=720]" ${botBypassArgs} --recode-video mp4 --postprocessor-args "ffmpeg:-c:v libx264 -c:a aac -movflags +faststart" --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
             }
         } else {
-            command = `yt-dlp -f "bestvideo[height=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height=720]+bestaudio/bestvideo[height<=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height<=720]+bestaudio/best[height<=720]" --recode-video mp4 --postprocessor-args "ffmpeg:-c:v libx264 -c:a aac -movflags +faststart" --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
+            command = `yt-dlp -f "bestvideo[height=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height=720]+bestaudio/bestvideo[height<=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height<=720]+bestaudio/best[height<=720]" ${botBypassArgs} --recode-video mp4 --postprocessor-args "ffmpeg:-c:v libx264 -c:a aac -movflags +faststart" --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
         }
 
         logger.info(`Download started for IP ${req.ip}: ${cleanUrl.substring(0, 50)}... (ID: ${downloadId})`);
@@ -1339,15 +1614,16 @@ app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, 'index.html'));
 });
 
-app.get('/youtube-downloader.html', (req, res) => {
-    noCacheHeaders(res);
-    res.sendFile(path.join(__dirname, 'youtube-downloader.html'));
-});
+// YouTube and Facebook downloader pages are disabled
+// app.get('/youtube-downloader.html', (req, res) => {
+//     noCacheHeaders(res);
+//     res.sendFile(path.join(__dirname, 'youtube-downloader.html'));
+// });
 
-app.get('/facebook-downloader.html', (req, res) => {
-    noCacheHeaders(res);
-    res.sendFile(path.join(__dirname, 'facebook-downloader.html'));
-});
+// app.get('/facebook-downloader.html', (req, res) => {
+//     noCacheHeaders(res);
+//     res.sendFile(path.join(__dirname, 'facebook-downloader.html'));
+// });
 
 app.get('/instagram-downloader.html', (req, res) => {
     noCacheHeaders(res);

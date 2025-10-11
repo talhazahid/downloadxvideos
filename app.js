@@ -74,6 +74,22 @@ const createVideoDownloaderApp = (platformFilter = null) => {
                 this.videoData = null;
 
                 try {
+                    // Try client-side extraction first (YouTube & Reddit work best)
+                    if (window.ClientExtractors && ClientExtractors.supportsClientSide(this.videoUrl)) {
+                        console.log('Attempting client-side extraction (browser-based, no IP blocks)...');
+
+                        try {
+                            this.videoData = await ClientExtractors.extract(this.videoUrl);
+                            this.selectedFormat = this.videoData.formats[0];
+                            console.log('Client-side extraction successful!');
+                            return;
+                        } catch (clientError) {
+                            console.warn('Client-side extraction failed, falling back to server:', clientError);
+                        }
+                    }
+
+                    // Fallback to server-side extraction
+                    console.log('Using server-side extraction...');
                     const response = await axios.post('/api/video/info', {
                         url: this.videoUrl
                     });
@@ -102,6 +118,45 @@ const createVideoDownloaderApp = (platformFilter = null) => {
                 this.downloadLoading = true;
 
                 try {
+                    // Try direct download if URL is available (faster - downloads from source CDN)
+                    if (this.selectedFormat.has_direct_url && this.selectedFormat.direct_url) {
+                        console.log('Attempting direct download from CDN...');
+
+                        try {
+                            // Use fetch with blob for direct download from source
+                            const response = await fetch(this.selectedFormat.direct_url);
+
+                            if (response.ok) {
+                                const blob = await response.blob();
+                                const url = window.URL.createObjectURL(blob);
+
+                                // Generate filename from video title and quality
+                                const ext = this.selectedFormat.format.toLowerCase();
+                                const filename = `${this.videoData.title.replace(/[^a-z0-9]/gi, '_')}_${this.selectedFormat.quality}.${ext}`;
+
+                                const link = document.createElement('a');
+                                link.href = url;
+                                link.download = filename;
+                                document.body.appendChild(link);
+                                link.click();
+                                document.body.removeChild(link);
+
+                                // Clean up blob URL
+                                setTimeout(() => window.URL.revokeObjectURL(url), 100);
+
+                                console.log('Direct download successful!');
+                                this.downloadLoading = false;
+                                return;
+                            } else {
+                                console.warn('Direct download failed, falling back to server download...');
+                            }
+                        } catch (directErr) {
+                            console.warn('Direct download error, falling back to server download:', directErr);
+                        }
+                    }
+
+                    // Fallback to server-side download (for platforms without direct URLs or if direct fails)
+                    console.log('Using server-side download...');
                     const response = await axios.post('/api/video/download', {
                         url: this.videoUrl,
                         format_id: this.selectedFormat.format_id,

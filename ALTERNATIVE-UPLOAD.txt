@@ -1,0 +1,101 @@
+================================================================================
+                    ALTERNATIVE UPLOAD METHODS
+================================================================================
+
+Your SCP is failing. Here are 3 easier alternatives:
+
+================================================================================
+METHOD 1: INSTALL PROJECT DIRECTLY ON VPS (FASTEST)
+================================================================================
+
+Since you're already connected to the VPS via SSH, let's upload files directly:
+
+STEP 1: On your VPS (in SSH terminal), run:
+-------------------------------------------------
+cd /home/ubuntu
+git init
+git config --global user.email "you@example.com"
+git config --global user.name "Your Name"
+
+STEP 2: Create a simple upload script
+-------------------------------------------------
+cat > upload.sh << 'EOF'
+#!/bin/bash
+mkdir -p /home/ubuntu/savevideospk
+cd /home/ubuntu/savevideospk
+EOF
+
+chmod +x upload.sh
+
+STEP 3: We'll copy files manually (see Method 3 below)
+
+
+================================================================================
+METHOD 2: USE WINSCP (RECOMMENDED - EASIEST)
+================================================================================
+
+Download WinSCP (free, no installation needed):
+https://winscp.net/eng/downloads.php
+
+1. Download "Portable executable"
+2. Run WinSCP.exe
+3. Click "New Session"
+4. Fill in:
+   - File protocol: SFTP
+   - Host name: YOUR_SERVER_IP
+   - Port: 22
+   - User name: ubuntu
+   - Password: YOUR_VPS_PASSWORD
+5. Click "Login" (accept fingerprint if asked)
+6. On left side: Navigate to D:\Projects\Personal Work\Savevideospk
+7. On right side: You're already in /home/ubuntu
+8. Drag the "savevideospk" folder from left to right
+9. Wait for upload to complete
+
+
+================================================================================
+METHOD 3: MANUAL FILE-BY-FILE COPY (IF NOTHING ELSE WORKS)
+================================================================================
+
+We'll create the project structure on VPS and paste file contents:
+
+STEP 1: Create project structure on VPS
+-------------------------------------------------
+mkdir -p /home/ubuntu/savevideospk/api
+cd /home/ubuntu/savevideospk
+
+STEP 2: I'll create a script to upload essential files only
+
+
+================================================================================
+METHOD 4: USE GITHUB (CLEANEST METHOD)
+================================================================================
+
+STEP 1: On your Windows PC, push to GitHub
+-------------------------------------------------
+cd "D:\Projects\Personal Work\Savevideospk"
+git init
+git add .
+git commit -m "Initial commit"
+git branch -M main
+git remote add origin https://github.com/YOUR_USERNAME/YOUR_REPO.git
+git push -u origin main
+
+STEP 2: On VPS, clone the repo
+-------------------------------------------------
+cd /home/ubuntu
+git clone https://github.com/YOUR_USERNAME/YOUR_REPO.git savevideospk
+
+
+================================================================================
+                           MY RECOMMENDATION
+================================================================================
+
+Use METHOD 2 (WinSCP) - It's the easiest and most reliable.
+
+Download: https://winscp.net/eng/download.php
+(Choose "Installation package" or "Portable executable")
+
+Takes 2 minutes to upload everything.
+
+================================================================================

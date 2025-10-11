@@ -1,0 +1,81 @@
+================================================================================
+                    SSH CONNECTION TROUBLESHOOTING
+================================================================================
+
+ERROR: "Connection closed by port 22"
+
+POSSIBLE CAUSES:
+1. Password authentication might be disabled
+2. SSH key authentication required
+3. VPS not fully provisioned yet
+4. IP restriction/firewall blocking
+
+================================================================================
+                           TRY THESE SOLUTIONS
+================================================================================
+
+SOLUTION 1: Try with verbose output to see what's happening
+------------------------------------------------------------
+ssh -v ubuntu@YOUR_SERVER_IP
+
+Look for error messages in the output
+
+
+SOLUTION 2: Use password explicitly
+------------------------------------------------------------
+ssh -o PreferredAuthentications=password ubuntu@YOUR_SERVER_IP
+
+
+SOLUTION 3: Check if VPS is reachable
+------------------------------------------------------------
+ping YOUR_SERVER_IP
+
+(Press Ctrl+C to stop)
+
+
+SOLUTION 4: Try root user instead
+------------------------------------------------------------
+ssh root@YOUR_SERVER_IP
+
+Password: YOUR_VPS_PASSWORD
+
+
+SOLUTION 5: Check OVHcloud dashboard
+------------------------------------------------------------
+1. Login to OVHcloud
+2. Go to your VPS management page
+3. Look for "KVM/Console" or "VNC" option
+4. Access the console directly from browser
+
+
+SOLUTION 6: Reset VPS (if nothing works)
+------------------------------------------------------------
+From OVHcloud dashboard:
+1. Go to VPS management
+2. Click "Reinstall"
+3. Choose Ubuntu 22.04
+4. Wait 5-10 minutes for provisioning
+
+
+================================================================================
+                    ALTERNATIVE: USE OVHCLOUD WEB CONSOLE
+================================================================================
+
+If SSH is not working, you can access via web browser:
+
+1. Login to https://www.ovh.com/manager/
+2. Go to: Bare Metal Cloud → VPS → Your VPS
+3. Click on "KVM" or "Console" button
+4. Login with: ubuntu / YOUR_VPS_PASSWORD
+5. Run the deployment commands directly there
+
+
+================================================================================
+                         WHAT TO DO NOW
+================================================================================
+
+1. First try: ssh -v ubuntu@YOUR_SERVER_IP
+2. Copy the output and send it to me
+3. If that doesn't help, try accessing via OVHcloud web console
+
+================================================================================

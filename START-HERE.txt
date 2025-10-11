@@ -1,0 +1,97 @@
+================================================================================
+                    VPS DEPLOYMENT - COPY & PASTE THESE COMMANDS
+================================================================================
+
+YOUR VPS CREDENTIALS:
+  IP Address: YOUR_SERVER_IP
+  Username: ubuntu
+  Password: YOUR_VPS_PASSWORD
+
+================================================================================
+                              DEPLOYMENT STEPS
+================================================================================
+
+STEP 1: CONNECT TO VPS
+----------------------
+Open PowerShell or CMD and run:
+
+ssh ubuntu@YOUR_SERVER_IP
+
+When prompted for password, enter: YOUR_VPS_PASSWORD
+
+
+STEP 2: UPLOAD PROJECT FILES
+-----------------------------
+Open a NEW PowerShell window (keep the SSH connection open) and run:
+
+scp -r "D:\Projects\Personal Work\Savevideospk" ubuntu@YOUR_SERVER_IP:/home/ubuntu/
+
+When prompted for password, enter: YOUR_VPS_PASSWORD
+
+(This will take 1-2 minutes to upload all files)
+
+
+STEP 3: RUN DEPLOYMENT SCRIPT
+------------------------------
+Go back to your SSH terminal and run this ONE command:
+
+cd /home/ubuntu/savevideospk && chmod +x deploy-all.sh && bash deploy-all.sh
+
+(This will take 3-5 minutes to complete all setup)
+
+
+================================================================================
+                              THAT'S IT!
+================================================================================
+
+Your app will be live at:
+  http://YOUR_SERVER_IP
+
+Test the API:
+  http://YOUR_SERVER_IP/api/health
+
+
+================================================================================
+                          USEFUL COMMANDS (Optional)
+================================================================================
+
+Check app status:
+  pm2 status
+
+View app logs:
+  pm2 logs video-downloader
+
+Restart app:
+  pm2 restart video-downloader
+
+Monitor resources:
+  pm2 monit
+
+Check firewall:
+  sudo ufw status
+
+
+================================================================================
+                          TROUBLESHOOTING
+================================================================================
+
+If Step 2 (upload) fails with "connection refused":
+  - Make sure you completed Step 1 first
+  - Check if you can ping: ping YOUR_SERVER_IP
+  - Try SSH again
+
+If Step 3 fails:
+  - Check the error message
+  - Run: pm2 logs video-downloader
+  - Share the error with me
+
+If app is not accessible:
+  - Wait 30 seconds and try again
+  - Check: curl http://localhost:3000/api/health
+  - Check firewall: sudo ufw status
+
+
+================================================================================
+                          KEEP THIS FILE PRIVATE
+              (Contains password - delete after successful deployment)
+================================================================================
