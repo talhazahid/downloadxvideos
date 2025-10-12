@@ -54,39 +54,80 @@
             top: 0;
             z-index: 100;
         }
-
         .nav-container {
-            max-width: 1200px;
+            max-width: 100%;
             margin: 0 auto;
             padding: 0 2rem;
             display: flex;
             flex-wrap: wrap;
-            gap: 1rem;
+            gap: 2rem;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .mobile-menu-toggle {
+            display: none;
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 0.75rem 1.5rem;
+            border-radius: 8px;
+            font-size: 1rem;
+            cursor: pointer;
+            align-items: center;
+            gap: 0.5rem;
+            font-weight: 500;
+            margin-left: auto;
+        }
+
+        .nav-links {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 2rem;
             align-items: center;
             justify-content: center;
         }
 
         .nav-link {
-            padding: 0.5rem 1rem;
-            color: #667eea;
+            padding: 0.5rem 0;
+            color: #333;
             text-decoration: none;
-            border-radius: 8px;
-            transition: all 0.3s ease;
+            transition: all 0.2s ease;
             font-weight: 500;
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
+            font-size: 0.95rem;
+            white-space: nowrap;
+            border-bottom: 2px solid transparent;
         }
 
         .nav-link:hover {
-            background: #667eea;
-            color: white;
+            color: #667eea;
+            border-bottom-color: #667eea;
         }
 
         .nav-link.active {
-            background: #667eea;
-            color: white;
+            color: #667eea;
+            border-bottom-color: #667eea;
+            font-weight: 600;
         }
+        /* Logo text styling */
+        .logo-text {
+            font-size: 1.5rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-right: auto;
+        }
+
+
+        
+
+        
+
+        
+
+        
 
         .container {
             max-width: 820px;
@@ -358,6 +399,45 @@
         }
 
         @media (max-width: 768px) {
+            .nav-container {
+                flex-direction: row;
+                padding: 0 1rem;
+                justify-content: space-between;
+            }
+
+            .logo-text {
+                font-size: 1.2rem;
+            }
+
+            .mobile-menu-toggle {
+                display: flex;
+                width: auto;
+                justify-content: flex-end;
+                margin-left: 0;
+            }
+
+            .nav-links {
+                display: none;
+                flex-direction: column;
+                width: 100%;
+                gap: 0.5rem;
+                align-items: flex-end;
+                text-align: right;
+            }
+
+            .nav-links.active {
+                display: flex;
+            }
+
+            .nav-link {
+                width: auto;
+                justify-content: flex-end;
+                padding: 0.75rem 1rem;
+                font-size: 0.95rem;
+                text-decoration: none;
+                border-bottom: none;
+            }
+
             .title {
                 font-size: 2rem;
             }
@@ -373,16 +453,21 @@
     </style>
 </head>
 <body>
-    <nav>
+            <nav>
         <div class="nav-container">
-            <a href="/index.html" class="nav-link"><i class="fas fa-home"></i> Home</a>
-            <a href="/youtube-downloader.html" class="nav-link"><i class="fab fa-youtube"></i> YouTube</a>
-            <a href="/facebook-downloader.html" class="nav-link"><i class="fab fa-facebook"></i> Facebook</a>
-            <a href="/instagram-downloader.html" class="nav-link"><i class="fab fa-instagram"></i> Instagram</a>
-            <a href="/tiktok-downloader.html" class="nav-link"><i class="fab fa-tiktok"></i> TikTok</a>
-            <a href="/twitter-downloader.html" class="nav-link"><i class="fab fa-twitter"></i> Twitter</a>
-            <a href="/reddit-downloader.html" class="nav-link"><i class="fab fa-reddit"></i> Reddit</a>
-            <a href="/linkedin-downloader.html" class="nav-link active"><i class="fab fa-linkedin"></i> LinkedIn</a>
+            <div class="logo-text">Free Video Downloader</div>
+            <button class="mobile-menu-toggle" onclick="toggleMobileMenu()">
+                <i class="fas fa-bars"></i>
+                <span>Menu</span>
+            </button>
+            <div class="nav-links" id="navLinks">
+                <a href="/index.html" class="nav-link">Home</a>
+                <a href="/instagram-downloader.html" class="nav-link">Instagram Downloader</a>
+                <a href="/facebook-downloader.html" class="nav-link">Facebook Downloader</a>
+                <a href="/tiktok-downloader.html" class="nav-link">TikTok Downloader</a>
+                <a href="/twitter-downloader.html" class="nav-link">Twitter Downloader</a>
+                <a href="/linkedin-downloader.html" class="nav-link active">LinkedIn Downloader</a>
+            </div>
         </div>
     </nav>
 
@@ -390,7 +475,7 @@
         <div class="container">
             <div class="header">
                 <div class="platform-icon"><i class="fab fa-linkedin"></i></div>
-                <h1 class="title">LinkedIn Downloader</h1>
+                <h1 class="title">LinkedIn Video Downloader</h1>
                 <p class="subtitle">Download LinkedIn videos free in HD quality - Professional content</p>
             </div>
 
@@ -550,9 +635,19 @@
         </div>
     </div>
 
+    <script async src="https://analytics.savevideos.pk/tracker.js" data-ackee-server="https://analytics.savevideos.pk" data-ackee-domain-id="56f46185-e6d5-4dff-a3ad-12271efea769"></script>
+
+    <script src="client-extractors.js"></script>
     <script src="app.js"></script>
     <script>
         createVideoDownloaderApp('linkedin.com').mount('#app');
+    </script>
+
+    <script>
+        function toggleMobileMenu() {
+            const navLinks = document.getElementById('navLinks');
+            navLinks.classList.toggle('active');
+        }
     </script>
 </body>
 </html>
