@@ -8,20 +8,36 @@ const createVideoDownloaderApp = (platformFilter = null) => {
                 videoUrl: '',
                 loading: false,
                 downloadLoading: false,
+                downloadProgress: 0,
                 error: '',
                 videoData: null,
                 selectedFormat: null,
                 platformFilter: platformFilter,
+                downloadAbortController: null, // Track ongoing download
+                progressInterval: null, // Track progress simulation
+                downloadsRemaining: null, // Downloads left this hour
+                maxDownloadsPerHour: 10, // Maximum downloads per hour
                 supportedPlatforms: [
-                    'youtube.com', 'youtu.be',
+                    // 'youtube.com', 'youtu.be', // YouTube disabled
                     'instagram.com',
                     'facebook.com', 'fb.watch',
                     'tiktok.com',
                     'linkedin.com',
-                    'reddit.com',
+                    // 'reddit.com', // Reddit disabled - requires authentication
                     'twitter.com', 'x.com'
                 ]
             };
+        },
+        mounted() {
+            // Cancel downloads on page refresh/close
+            window.addEventListener('beforeunload', this.cancelDownload);
+            // Initialize download count
+            this.updateDownloadCount();
+        },
+        beforeUnmount() {
+            // Clean up event listener
+            window.removeEventListener('beforeunload', this.cancelDownload);
+            this.cancelDownload();
         },
         computed: {
             isValidUrl() {
@@ -41,9 +57,40 @@ const createVideoDownloaderApp = (platformFilter = null) => {
                 } catch {
                     return false;
                 }
+            },
+
+            getPlatformName() {
+                // Get friendly platform name from URL
+                if (!this.videoUrl) return '';
+                try {
+                    const url = new URL(this.videoUrl);
+                    const hostname = url.hostname.toLowerCase();
+
+                    if (hostname.includes('youtube.com') || hostname.includes('youtu.be')) return 'YouTube';
+                    if (hostname.includes('instagram.com')) return 'Instagram';
+                    if (hostname.includes('facebook.com') || hostname.includes('fb.watch')) return 'Facebook';
+                    if (hostname.includes('tiktok.com')) return 'TikTok';
+                    if (hostname.includes('twitter.com') || hostname.includes('x.com')) return 'Twitter/X';
+                    if (hostname.includes('linkedin.com')) return 'LinkedIn';
+                    // if (hostname.includes('reddit.com')) return 'Reddit'; // Reddit disabled
+
+                    return hostname.replace('www.', '');
+                } catch {
+                    return '';
+                }
             }
         },
         methods: {
+            cancelDownload() {
+                // Abort any ongoing download
+                if (this.downloadAbortController) {
+                    console.log('Cancelling ongoing download...');
+                    this.downloadAbortController.abort();
+                    this.downloadAbortController = null;
+                    this.downloadLoading = false;
+                }
+            },
+
             async pasteFromClipboard() {
                 try {
                     const text = await navigator.clipboard.readText();
@@ -63,9 +110,16 @@ const createVideoDownloaderApp = (platformFilter = null) => {
 
             async fetchVideo() {
                 if (!this.isValidUrl) {
-                    this.error = this.platformFilter
-                        ? `Please enter a valid ${this.platformFilter} URL`
-                        : 'Please enter a valid URL from supported platforms';
+                    const platformName = this.getPlatformName;
+
+                    if (this.platformFilter) {
+                        this.error = `Please enter a valid ${this.platformFilter} URL`;
+                    } else if (platformName && platformName !== '') {
+                        // Detected a platform but not supported
+                        this.error = `Sorry, ${platformName} is not supported at this time. Supported platforms: Facebook, Instagram, TikTok, Twitter, LinkedIn`;
+                    } else {
+                        this.error = 'Please enter a valid video URL from supported platforms (Facebook, Instagram, TikTok, Twitter, LinkedIn)';
+                    }
                     return;
                 }
 
@@ -112,10 +166,79 @@ const createVideoDownloaderApp = (platformFilter = null) => {
                 return count + ' views';
             },
 
+            startProgressSimulation() {
+                // Reset and start progress simulation
+                this.downloadProgress = 0;
+
+                // Simulate progress with realistic conversion feel
+                this.progressInterval = setInterval(() => {
+                    if (this.downloadProgress < 90) {
+                        // Progress slows down as it approaches 90%
+                        const increment = Math.random() * (10 - this.downloadProgress / 10);
+                        this.downloadProgress = Math.min(90, this.downloadProgress + increment);
+                    }
+                }, 200);
+            },
+
+            stopProgressSimulation(complete = true) {
+                if (this.progressInterval) {
+                    clearInterval(this.progressInterval);
+                    this.progressInterval = null;
+                }
+
+                if (complete) {
+                    // Complete the progress bar
+                    this.downloadProgress = 100;
+                    // Reset after a short delay
+                    setTimeout(() => {
+                        this.downloadProgress = 0;
+                    }, 500);
+                } else {
+                    this.downloadProgress = 0;
+                }
+            },
+
+            getDownloadData() {
+                // Get download data from localStorage
+                const data = localStorage.getItem('downloadData');
+                if (data) {
+                    return JSON.parse(data);
+                }
+                return { count: 0, resetTime: Date.now() + 3600000 }; // Reset in 1 hour
+            },
+
+            setDownloadData(data) {
+                // Save download data to localStorage
+                localStorage.setItem('downloadData', JSON.stringify(data));
+            },
+
+            updateDownloadCount() {
+                const data = this.getDownloadData();
+                const now = Date.now();
+
+                // Check if hour has passed
+                if (now >= data.resetTime) {
+                    // Reset counter
+                    data.count = 0;
+                    data.resetTime = now + 3600000; // Next hour
+                    this.setDownloadData(data);
+                }
+
+                this.downloadsRemaining = this.maxDownloadsPerHour - data.count;
+            },
+
+            incrementDownloadCount() {
+                const data = this.getDownloadData();
+                data.count = Math.min(data.count + 1, this.maxDownloadsPerHour);
+                this.setDownloadData(data);
+                this.updateDownloadCount();
+            },
+
             async downloadVideo() {
                 if (!this.selectedFormat) return;
 
                 this.downloadLoading = true;
+                this.startProgressSimulation();
 
                 try {
                     // Try direct download if URL is available (faster - downloads from source CDN)
@@ -145,6 +268,8 @@ const createVideoDownloaderApp = (platformFilter = null) => {
                                 setTimeout(() => window.URL.revokeObjectURL(url), 100);
 
                                 console.log('Direct download successful!');
+                                this.stopProgressSimulation(true); // Complete progress
+                                this.incrementDownloadCount(); // Track download
                                 this.downloadLoading = false;
                                 return;
                             } else {
@@ -171,11 +296,14 @@ const createVideoDownloaderApp = (platformFilter = null) => {
                         document.body.appendChild(link);
                         link.click();
                         document.body.removeChild(link);
+                        this.stopProgressSimulation(true); // Complete progress on success
+                        this.incrementDownloadCount(); // Track download
                     }
 
                 } catch (err) {
                     console.error('Error downloading video:', err);
                     this.error = err.response?.data?.error || 'Failed to download video. Please try again.';
+                    this.stopProgressSimulation(false); // Stop without completing on error
                 } finally {
                     this.downloadLoading = false;
                 }

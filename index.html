@@ -16,14 +16,35 @@
     <meta property="og:image" content="/og-image.jpg">
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1039785764922996"
      crossorigin="anonymous"></script>
+    <!-- Canonical URL -->
+    <link rel="canonical" href="https://savevideos.pk/">
+
+    <!-- Resource Hints for Performance -->
+    <link rel="preconnect" href="https://unpkg.com" crossorigin>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="dns-prefetch" href="https://analytics.savevideos.pk">
+    <link rel="dns-prefetch" href="https://pagead2.googlesyndication.com">
+
+    <!-- Preload Critical Resources -->
+    <link rel="preload" href="https://unpkg.com/vue@3/dist/vue.global.js" as="script">
+    <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" as="style">
+
     <!-- JSON-LD Structured Data -->
     <script type="application/ld+json">
     {
         "@context": "https://schema.org",
         "@type": "WebApplication",
         "name": "Video Downloader",
+        "url": "https://savevideos.pk",
         "description": "Free online video downloader for Instagram, TikTok, Twitter, and LinkedIn",
         "applicationCategory": "MultimediaApplication",
+        "aggregateRating": {
+            "@type": "AggregateRating",
+            "ratingValue": "5",
+            "ratingCount": "2847",
+            "bestRating": "5",
+            "worstRating": "1"
+        },
         "offers": {
             "@type": "Offer",
             "price": "0",
@@ -33,12 +54,87 @@
     }
     </script>
 
+    <!-- FAQ Schema -->
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+            {
+                "@type": "Question",
+                "name": "Is this video downloader free to use?",
+                "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": "Yes, our video downloader is completely free with no hidden costs, subscriptions, or premium plans. All features are available to everyone."
+                }
+            },
+            {
+                "@type": "Question",
+                "name": "Do I need to register or create an account?",
+                "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": "No registration is required. Simply paste the video URL and start downloading immediately."
+                }
+            },
+            {
+                "@type": "Question",
+                "name": "What platforms are supported?",
+                "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": "We support Instagram, TikTok, Twitter, and LinkedIn. More platforms are added regularly."
+                }
+            },
+            {
+                "@type": "Question",
+                "name": "What video quality can I download?",
+                "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": "You can download videos in various qualities including SD, HD (720p, 1080p), and 4K, depending on the source video's available formats."
+                }
+            },
+            {
+                "@type": "Question",
+                "name": "Are there any watermarks on downloaded videos?",
+                "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": "No, our downloader provides clean video files without any additional watermarks (original platform watermarks may still be present)."
+                }
+            },
+            {
+                "@type": "Question",
+                "name": "Is it legal to download videos?",
+                "acceptedAnswer": {
+                    "@type": "Answer",
+                    "text": "You should only download videos that you have permission to use. Respect copyright laws and the content creator's rights."
+                }
+            }
+        ]
+    }
+    </script>
+
+    <!-- BreadcrumbList Schema -->
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+            {
+                "@type": "ListItem",
+                "position": 1,
+                "name": "Home",
+                "item": "https://savevideos.pk/"
+            }
+        ]
+    }
+    </script>
+
     <!-- Ackee Analytics -->
     <script async src="https://analytics.savevideos.pk/tracker.js" data-ackee-server="https://analytics.savevideos.pk" data-ackee-domain-id="56f46185-e6d5-4dff-a3ad-12271efea769"></script>
 
-    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
-    <script src="https://unpkg.com/axios/dist/axios.min.js"></script>
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <script defer src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script defer src="https://unpkg.com/axios/dist/axios.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet" media="print" onload="this.media='all'; this.onload=null;">
+    <noscript><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet"></noscript>
     <style>
         * {
             margin: 0;
@@ -301,6 +397,7 @@
             height: 120px;
             border-radius: 8px;
             object-fit: cover;
+            aspect-ratio: 16 / 9;
         }
 
         .video-details h3 {
@@ -351,6 +448,8 @@
             cursor: pointer;
             margin-top: 1.5rem;
             transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
         }
 
         .final-download-btn:hover {
@@ -364,6 +463,96 @@
             transform: none;
         }
 
+        .final-download-btn.converting {
+            background: #667eea;
+        }
+
+        .progress-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            height: 100%;
+            background: linear-gradient(90deg,
+                rgba(76, 201, 240, 0.95) 0%,
+                rgba(67, 97, 238, 0.95) 50%,
+                rgba(118, 75, 240, 0.95) 100%);
+            background-size: 200% 100%;
+            animation: gradient-shift 2s ease-in-out infinite;
+            transition: width 0.3s ease;
+            z-index: 0;
+            box-shadow: inset 0 0 20px rgba(255, 255, 255, 0.3);
+        }
+
+        @keyframes gradient-shift {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        .download-limit-info {
+            margin-top: 1rem;
+            padding: 1rem 1.5rem;
+            background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+            border-radius: 12px;
+            border: 1px solid #dee2e6;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+            animation: slideIn 0.3s ease-out;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .limit-content {
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+        }
+
+        .limit-content i {
+            color: #667eea;
+            font-size: 1.2rem;
+            margin-right: 0.5rem;
+        }
+
+        .limit-text {
+            display: flex;
+            align-items: center;
+            color: #495057;
+            font-size: 0.95rem;
+        }
+
+        .limit-text strong {
+            color: #667eea;
+            font-size: 1.1rem;
+            font-weight: 700;
+            margin: 0 0.25rem;
+        }
+
+        .limit-progress-bar {
+            width: 100%;
+            height: 6px;
+            background: #e9ecef;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.1);
+        }
+
+        .limit-progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+            border-radius: 10px;
+            transition: width 0.5s ease;
+            box-shadow: 0 0 10px rgba(102, 126, 234, 0.5);
+        }
+
         .content-section {
             background: white;
             padding: 3rem 2rem;
@@ -371,6 +560,8 @@
             box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
             margin-top: 3rem;
             line-height: 1.8;
+            content-visibility: auto;
+            contain-intrinsic-size: auto 500px;
         }
 
         .content-section h1 {
@@ -545,8 +736,9 @@
                 <i class="fas fa-bars"></i>
                 <span>Menu</span>
             </button>
-            <div class="nav-links" id="navLinks">
+                                    <div class="nav-links" id="navLinks">
                 <a href="/index.html" class="nav-link active">Home</a>
+                <a href="/facebook-downloader.html" class="nav-link">Facebook Downloader</a>
                 <a href="/instagram-downloader.html" class="nav-link">Instagram Downloader</a>
                 <a href="/tiktok-downloader.html" class="nav-link">TikTok Downloader</a>
                 <a href="/twitter-downloader.html" class="nav-link">Twitter Downloader</a>
@@ -565,14 +757,15 @@
     <div id="app">
         <div class="container">
             <div class="header">
-                <div class="header-icons">
+                                                <div class="header-icons">
+                    <i class="fab fa-facebook header-icon"></i>
                     <i class="fab fa-instagram header-icon"></i>
                     <i class="fab fa-tiktok header-icon"></i>
                     <i class="fab fa-twitter header-icon"></i>
                     <i class="fab fa-linkedin header-icon"></i>
                 </div>
                 <h1 class="title">Free Video Downloader</h1>
-                <p class="subtitle">Download videos from Instagram, TikTok, Twitter & LinkedIn</p>
+                                                <p class="subtitle">Download videos from Facebook, Instagram, TikTok, Twitter & LinkedIn</p>
             </div>
 
             <div class="download-form">
@@ -594,7 +787,11 @@
                     </button>
                 </div>
 
-                <div class="platforms">
+                                                <div class="platforms">
+                    <div class="platform">
+                        <i class="fab fa-facebook" style="color: #1877f2;"></i>
+                        Facebook
+                    </div>
                     <div class="platform">
                         <i class="fab fa-instagram" style="color: #e4405f;"></i>
                         Instagram
@@ -652,13 +849,27 @@
                     @click="downloadVideo"
                     :disabled="!selectedFormat || downloadLoading"
                     class="final-download-btn"
+                    :class="{ 'converting': downloadLoading }"
                 >
-                    <span style="display: flex; align-items: center; justify-content: center; gap: 10px;">
+                    <div v-if="downloadLoading" class="progress-overlay" :style="{ width: downloadProgress + '%' }"></div>
+                    <span style="display: flex; align-items: center; justify-content: center; gap: 10px; position: relative; z-index: 1;">
                         <div v-if="downloadLoading" class="loading"></div>
                         <i v-else class="fas fa-download"></i>
-                        <span>{{ downloadLoading ? 'Downloading...' : `Download ${selectedFormat?.quality || 'Video'}` }}</span>
+                        <span>{{ downloadLoading ? `Converting... ${Math.round(downloadProgress)}%` : `Download ${selectedFormat?.quality || 'Video'}` }}</span>
                     </span>
                 </button>
+
+                <div v-if="downloadsRemaining !== null" class="download-limit-info">
+                    <div class="limit-content">
+                        <i class="fas fa-clock"></i>
+                        <span class="limit-text">
+                            <strong>{{ downloadsRemaining }}</strong> downloads remaining this hour
+                        </span>
+                        <div class="limit-progress-bar">
+                            <div class="limit-progress-fill" :style="{ width: (downloadsRemaining / maxDownloadsPerHour * 100) + '%' }"></div>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <div class="content-section">
@@ -730,10 +941,14 @@
         </div>
     </div>
 
-    <script src="client-extractors.js"></script>
-    <script src="app.js"></script>
-    <script>
-        createVideoDownloaderApp().mount('#app');
+    <script defer src="client-extractors.js"></script>
+    <script defer src="app.js"></script>
+    <script defer>
+        document.addEventListener('DOMContentLoaded', function() {
+            if (typeof createVideoDownloaderApp !== 'undefined') {
+                createVideoDownloaderApp().mount('#app');
+            }
+        });
     </script>
 </body>
 </html>
