@@ -14,6 +14,9 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const execAsync = util.promisify(exec);
 
+// Trust proxy for rate limiting behind reverse proxy (nginx/apache)
+app.set('trust proxy', 1);
+
 // Setup logging
 const logger = winston.createLogger({
     level: 'info',
@@ -45,6 +48,8 @@ function cleanupOldFiles() {
         files.forEach(file => {
             const filePath = path.join(downloadsDir, file);
             const stats = fs.statSync(filePath);
+            // Skip directories
+            if (stats.isDirectory()) return;
             if (now - stats.mtime.getTime() > 2 * 60 * 60 * 1000) { // 2 hours
                 fs.unlinkSync(filePath);
                 logger.info(`Cleaned up old file: ${file}`);
