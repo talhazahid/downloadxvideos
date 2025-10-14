@@ -86,36 +86,33 @@ app.use(cors({
 app.use(express.json({ limit: '10mb' })); // Reduced limit for security
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-// Enhanced rate limiting
+// Enhanced rate limiting aligned with client-side (10 downloads per hour)
 const apiLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 50, // Reduced for production
+    windowMs: 60 * 60 * 1000, // 1 hour (matches client-side)
+    max: 100, // Allow more API calls for info requests
     message: { error: 'Too many requests from this IP, please try again later.' },
     standardHeaders: true,
     legacyHeaders: false,
     handler: (req, res) => {
         logger.warn(`Rate limit exceeded for IP: ${req.ip}`);
-        res.status(429).json({ error: 'Too many requests. Please wait 15 minutes.' });
+        res.status(429).json({ error: 'Too many requests. Please try again after 1 hour.' });
     }
 });
 
 const downloadLimiter = rateLimit({
-    windowMs: 1 * 60 * 1000, // 1 minute per download
-    max: 1, // One download per minute per IP
+    windowMs: 60 * 60 * 1000, // 1 hour (matches client-side)
+    max: 10, // Match client-side limit of 10 downloads per hour
     message: { error: 'Downloads are rate limited to prevent abuse.' },
-    skip: (req) => req.path !== '/api/video/download' // Apply only to downloads
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (req, res) => {
+        logger.warn(`Download limit exceeded for IP: ${req.ip}`);
+        res.status(429).json({ error: 'Download limit reached (10 per hour). Please try again after 1 hour.' });
+    }
 });
 
 app.use('/api', apiLimiter);
 app.use('/api/video/download', downloadLimiter);
-
-// Rate limiting
-const limiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 100, // limit each IP to 100 requests per windowMs
-    message: 'Too many requests from this IP, please try again later.'
-});
-app.use('/api', limiter);
 
 // Serve static files with no caching
 app.use(express.static(__dirname, {
