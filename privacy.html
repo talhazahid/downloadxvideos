@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='grad' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' style='stop-color:%23667eea;stop-opacity:1' /%3E%3Cstop offset='100%25' style='stop-color:%23764ba2;stop-opacity:1' /%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='100' height='100' rx='20' fill='url(%23grad)'/%3E%3Cpath d='M30 35 L30 65 L65 50 Z' fill='white'/%3E%3Cpath d='M45 55 L70 70 L70 75 L40 60 Z' fill='white' opacity='0.8'/%3E%3C/svg%3E">
+    <title>Privacy Policy - SaveVideoz Free Video Downloader</title>
+    <meta name="description" content="Privacy Policy for SaveVideoz - Learn how we protect your privacy when using our free video downloader service.">
+    <meta name="keywords" content="privacy policy, video downloader privacy, data protection, user privacy">
+
+    <!-- Canonical URL -->
+    <link rel="canonical" href="https://savevideoz.com/privacy.html">
+
+    <!-- Open Graph Tags -->
+    <meta property="og:title" content="Privacy Policy - SaveVideoz">
+    <meta property="og:description" content="Our commitment to protecting your privacy while using our video downloader service.">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://savevideoz.com/privacy.html">
+
+    <!-- Ackee Analytics -->
+    <script async src="https://analytics.savevideoz.com/tracker.js" data-ackee-server="https://analytics.savevideoz.com" data-ackee-domain-id="e1971da5-ddda-471f-a09b-7ea87d503408"></script>
+
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            color: #333;
+        }
+
+        nav {
+            background: white;
+            padding: 1rem 0;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .nav-container {
+            width: 100%;
+            max-width: 100%;
+            padding: 0 2rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .nav-brand {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: #667eea;
+            text-decoration: none;
+            white-space: nowrap;
+        }
+
+        .mobile-menu-toggle {
+            display: none;
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 0.75rem 1.5rem;
+            border-radius: 8px;
+            font-size: 1rem;
+            cursor: pointer;
+            align-items: center;
+            gap: 0.5rem;
+            font-weight: 500;
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 2rem;
+            align-items: center;
+            flex-wrap: wrap;
+            flex: 1;
+            justify-content: flex-end;
+            max-width: 100%;
+        }
+
+        .nav-link {
+            padding: 0.5rem 0;
+            color: #333;
+            text-decoration: none;
+            transition: all 0.2s ease;
+            font-weight: 500;
+            font-size: 0.95rem;
+            white-space: nowrap;
+            position: relative;
+        }
+
+        .nav-link::after {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 0;
+            height: 2px;
+            background: #667eea;
+            transition: width 0.3s ease;
+        }
+
+        .nav-link:hover::after,
+        .nav-link.active::after {
+            width: 100%;
+        }
+
+        .nav-link:hover {
+            color: #667eea;
+        }
+
+        .nav-link.active {
+            color: #667eea;
+            font-weight: 600;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 3rem;
+            padding-top: 2rem;
+        }
+
+        .header-icon {
+            font-size: 4rem;
+            color: white;
+            margin-bottom: 1rem;
+            opacity: 0.95;
+        }
+
+        .title {
+            font-size: 3rem;
+            font-weight: 700;
+            color: white;
+            margin-bottom: 0.5rem;
+        }
+
+        .subtitle {
+            font-size: 1.1rem;
+            color: rgba(255, 255, 255, 0.9);
+        }
+
+        .content-section {
+            background: white;
+            padding: 3rem 2.5rem;
+            border-radius: 16px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+            line-height: 1.8;
+            margin-bottom: 2rem;
+        }
+
+        .content-section h2 {
+            color: #667eea;
+            margin-top: 2rem;
+            margin-bottom: 1rem;
+            font-size: 1.8rem;
+        }
+
+        .content-section h2:first-child {
+            margin-top: 0;
+        }
+
+        .content-section h3 {
+            color: #764ba2;
+            margin-top: 1.5rem;
+            margin-bottom: 0.75rem;
+            font-size: 1.4rem;
+        }
+
+        .content-section p {
+            margin-bottom: 1rem;
+            color: #555;
+        }
+
+        .content-section ul {
+            margin: 1rem 0 1rem 2rem;
+            color: #555;
+        }
+
+        .content-section li {
+            margin-bottom: 0.75rem;
+        }
+
+        .content-section strong {
+            color: #333;
+        }
+
+        .update-date {
+            background: #f8f9fa;
+            padding: 1rem;
+            border-radius: 8px;
+            margin-bottom: 2rem;
+            color: #666;
+            font-style: italic;
+        }
+
+        footer {
+            background: white;
+            padding: 2rem;
+            text-align: center;
+            color: #666;
+            margin-top: 3rem;
+        }
+
+        footer a {
+            color: #667eea;
+            text-decoration: none;
+        }
+
+        footer a:hover {
+            text-decoration: underline;
+        }
+
+        @media (max-width: 1180px) {
+            .container {
+                padding: 1rem;
+            }
+
+            .title {
+                font-size: 2rem;
+            }
+
+            .subtitle {
+                font-size: 1rem;
+            }
+
+            .content-section {
+                padding: 2rem 1.5rem;
+            }
+
+            .content-section h2 {
+                font-size: 1.5rem;
+            }
+
+            .content-section h3 {
+                font-size: 1.2rem;
+            }
+
+            .nav-container {
+                padding: 0 1rem;
+            }
+
+            .nav-brand {
+                font-size: 1.1rem;
+            }
+
+            .mobile-menu-toggle {
+                display: flex;
+            }
+
+            .nav-links {
+                display: none;
+                position: fixed;
+                top: 60px;
+                right: 0;
+                background: white;
+                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+                border-radius: 8px;
+                padding: 1rem;
+                margin-top: 0.5rem;
+                margin-right: 1rem;
+                min-width: 200px;
+                flex-direction: column;
+                gap: 0.5rem;
+                z-index: 1000;
+            }
+
+            .nav-links.active {
+                display: flex;
+            }
+
+            .nav-link {
+                padding: 0.75rem 1rem;
+                text-align: right;
+                border-radius: 6px;
+            }
+
+            .nav-link:hover {
+                background: #f8f9fa;
+            }
+
+            .nav-link::after {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body>
+    <nav>
+        <div class="nav-container">
+            <a href="/index.html" class="nav-brand">SaveVideoz</a>
+            <button class="mobile-menu-toggle" onclick="toggleMobileMenu()">
+                <i class="fas fa-bars"></i>
+                <span>Menu</span>
+            </button>
+            <div class="nav-links" id="navLinks">
+                <a href="/index.html" class="nav-link">Home</a>
+                <a href="/about.html" class="nav-link">About</a>
+                <a href="/privacy.html" class="nav-link active">Privacy Policy</a>
+            </div>
+        </div>
+    </nav>
+
+    <script>
+        function toggleMobileMenu() {
+            const navLinks = document.getElementById('navLinks');
+            navLinks.classList.toggle('active');
+        }
+    </script>
+
+    <div class="container">
+        <div class="header">
+            <div class="header-icon"><i class="fas fa-shield-alt"></i></div>
+            <h1 class="title">Privacy Policy</h1>
+            <p class="subtitle">Your privacy is important to us</p>
+        </div>
+
+        <div class="content-section">
+            <div class="update-date">
+                <strong>Last Updated:</strong> October 2024
+            </div>
+
+            <h2>Introduction</h2>
+            <p>Welcome to SaveVideoz ("we," "our," or "us"). We are committed to protecting your privacy and ensuring you have a positive experience when using our video downloader service. This Privacy Policy explains how we collect, use, and protect your information when you visit our website at savevideoz.com.</p>
+
+            <h2>Information We Collect</h2>
+
+            <h3>Information You Provide</h3>
+            <p>When you use our video downloader service, we may collect:</p>
+            <ul>
+                <li><strong>Video URLs:</strong> The URLs you paste into our service to download videos</li>
+                <li><strong>Usage Data:</strong> Information about how you interact with our service</li>
+            </ul>
+
+            <h3>Automatically Collected Information</h3>
+            <p>We automatically collect certain information when you visit our website:</p>
+            <ul>
+                <li><strong>Device Information:</strong> Browser type, operating system, device type</li>
+                <li><strong>Log Data:</strong> IP address, access times, pages viewed</li>
+                <li><strong>Analytics Data:</strong> Anonymous usage statistics through Ackee Analytics (privacy-focused analytics)</li>
+            </ul>
+
+            <h2>How We Use Your Information</h2>
+            <p>We use the collected information for the following purposes:</p>
+            <ul>
+                <li>To provide and maintain our video downloading service</li>
+                <li>To process your video download requests</li>
+                <li>To improve and optimize our website and services</li>
+                <li>To analyze usage patterns and trends</li>
+                <li>To detect and prevent technical issues</li>
+                <li>To ensure the security of our service</li>
+            </ul>
+
+            <h2>Data Storage and Security</h2>
+            <p><strong>We do not store your downloaded videos.</strong> All video processing happens in real-time, and we do not save any video content to our servers. Video URLs you submit are processed temporarily and are not permanently stored.</p>
+            <p>We implement appropriate technical and organizational security measures to protect your information against unauthorized access, alteration, disclosure, or destruction.</p>
+
+            <h2>Third-Party Services</h2>
+            <p>We use the following third-party services:</p>
+            <ul>
+                <li><strong>Ackee Analytics:</strong> Privacy-focused analytics tool that respects user privacy and does not use cookies</li>
+                <li><strong>CDN Services:</strong> Content Delivery Networks for faster loading times (CloudFlare, unpkg.com)</li>
+                <li><strong>Font Awesome:</strong> Icon library for website design</li>
+            </ul>
+            <p>These services may collect limited anonymous data as described in their respective privacy policies.</p>
+
+            <h2>Cookies and Tracking</h2>
+            <p>Our website uses minimal cookies and tracking technologies:</p>
+            <ul>
+                <li><strong>Essential Cookies:</strong> Required for the website to function properly</li>
+                <li><strong>Analytics:</strong> Anonymous usage statistics through privacy-focused analytics</li>
+                <li><strong>No Advertising Cookies:</strong> We do not use cookies for advertising purposes</li>
+            </ul>
+
+            <h2>Your Rights</h2>
+            <p>You have the following rights regarding your data:</p>
+            <ul>
+                <li><strong>Access:</strong> Request information about the data we hold</li>
+                <li><strong>Correction:</strong> Request correction of inaccurate data</li>
+                <li><strong>Deletion:</strong> Request deletion of your data</li>
+                <li><strong>Objection:</strong> Object to processing of your data</li>
+                <li><strong>Data Portability:</strong> Request a copy of your data</li>
+            </ul>
+
+            <h2>Children's Privacy</h2>
+            <p>Our service is not intended for children under the age of 13. We do not knowingly collect personal information from children under 13. If you are a parent or guardian and believe your child has provided us with personal information, please contact us.</p>
+
+            <h2>International Users</h2>
+            <p>Our service is accessible globally. If you are accessing our service from outside the United States, please be aware that your information may be transferred to, stored, and processed in the United States or other countries where our service providers operate.</p>
+
+            <h2>Changes to This Privacy Policy</h2>
+            <p>We may update this Privacy Policy from time to time. We will notify you of any changes by posting the new Privacy Policy on this page and updating the "Last Updated" date. We encourage you to review this Privacy Policy periodically for any changes.</p>
+
+            <h2>Legal Disclaimer</h2>
+            <p>SaveVideoz is a tool that allows users to download publicly available videos from social media platforms. Users are responsible for ensuring they have the right to download and use any content. We respect intellectual property rights and expect our users to do the same.</p>
+            <p>By using our service, you agree to:</p>
+            <ul>
+                <li>Only download videos you have permission to download</li>
+                <li>Respect copyright laws and content creators' rights</li>
+                <li>Use downloaded content for personal, non-commercial purposes only</li>
+                <li>Not redistribute or republish downloaded content without permission</li>
+            </ul>
+
+            <h2>Contact Us</h2>
+            <p>If you have any questions about this Privacy Policy or our privacy practices, please contact us:</p>
+            <ul>
+                <li><strong>Website:</strong> <a href="https://savevideoz.com">savevideoz.com</a></li>
+                <li><strong>Email:</strong> Contact through our website</li>
+            </ul>
+
+            <h2>Consent</h2>
+            <p>By using our website and service, you consent to our Privacy Policy and agree to its terms.</p>
+        </div>
+    </div>
+
+    <footer>
+        <p>&copy; 2024 SaveVideoz. All rights reserved.</p>
+        <p>
+            <a href="/index.html">Home</a> |
+            <a href="/about.html">About</a> |
+            <a href="/privacy.html">Privacy Policy</a>
+        </p>
+    </footer>
+</body>
+</html>
