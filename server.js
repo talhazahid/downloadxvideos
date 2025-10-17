@@ -55,11 +55,31 @@ function cleanupOldFiles() {
                 logger.info(`Cleaned up old file: ${file}`);
             }
         });
+
+        // Also cleanup old thumbnails (older than 2 hours)
+        const thumbnailsDir = path.join(downloadsDir, 'thumbnails');
+        if (fs.existsSync(thumbnailsDir)) {
+            const thumbnails = fs.readdirSync(thumbnailsDir);
+            thumbnails.forEach(file => {
+                const filePath = path.join(thumbnailsDir, file);
+                const stats = fs.statSync(filePath);
+                if (stats.isDirectory()) return;
+                if (now - stats.mtime.getTime() > 2 * 60 * 60 * 1000) { // 2 hours
+                    fs.unlinkSync(filePath);
+                    logger.info(`Cleaned up old thumbnail: ${file}`);
+                }
+            });
+        }
     } catch (error) {
         logger.error('Error during cleanup:', error);
     }
 }
 cleanupOldFiles();
+
+// Run cleanup every 30 minutes
+setInterval(() => {
+    cleanupOldFiles();
+}, 30 * 60 * 1000);
 
 // Enhanced security middleware
 app.use(helmet({
@@ -91,7 +111,7 @@ app.use(cors({
 app.use(express.json({ limit: '10mb' })); // Reduced limit for security
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-// Enhanced rate limiting aligned with client-side (10 downloads per hour)
+// Enhanced rate limiting aligned with client-side (20 downloads per hour)
 const apiLimiter = rateLimit({
     windowMs: 60 * 60 * 1000, // 1 hour (matches client-side)
     max: 100, // Allow more API calls for info requests
@@ -106,13 +126,13 @@ const apiLimiter = rateLimit({
 
 const downloadLimiter = rateLimit({
     windowMs: 60 * 60 * 1000, // 1 hour (matches client-side)
-    max: 10, // Match client-side limit of 10 downloads per hour
+    max: 20, // Match client-side limit of 20 downloads per hour
     message: { error: 'Downloads are rate limited to prevent abuse.' },
     standardHeaders: true,
     legacyHeaders: false,
     handler: (req, res) => {
         logger.warn(`Download limit exceeded for IP: ${req.ip}`);
-        res.status(429).json({ error: 'Download limit reached (10 per hour). Please try again after 1 hour.' });
+        res.status(429).json({ error: 'Download limit reached (20 per hour). Please try again after 1 hour.' });
     }
 });
 
@@ -282,6 +302,282 @@ async function getRedditVideoInfo(url) {
     }
 }
 
+// Helper function to scrape YouTube video info directly from HTML
+async function scrapeYouTubeVideo(url) {
+    const fetch = require('node-fetch');
+
+    try {
+        logger.info(`Scraping YouTube video from: ${url}`);
+
+        const response = await fetch(url, {
+            headers: {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
+                'Accept-Language': 'en-US,en;q=0.9',
+                'Accept-Encoding': 'gzip, deflate, br',
+                'Cache-Control': 'max-age=0',
+                'Sec-Ch-Ua': '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"',
+                'Sec-Ch-Ua-Mobile': '?0',
+                'Sec-Ch-Ua-Platform': '"Windows"',
+                'Sec-Fetch-Dest': 'document',
+                'Sec-Fetch-Mode': 'navigate',
+                'Sec-Fetch-Site': 'none',
+                'Sec-Fetch-User': '?1',
+                'Upgrade-Insecure-Requests': '1',
+                'DNT': '1',
+                'Connection': 'keep-alive'
+            },
+            timeout: 30000,
+            redirect: 'follow'
+        });
+
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
+
+        const html = await response.text();
+
+        // Extract video data from ytInitialPlayerResponse JavaScript object
+        const playerResponseMatch = html.match(/var ytInitialPlayerResponse = ({.+?});/);
+        if (!playerResponseMatch) {
+            throw new Error('Could not find ytInitialPlayerResponse in page');
+        }
+
+        const playerResponse = JSON.parse(playerResponseMatch[1]);
+        const videoDetails = playerResponse.videoDetails;
+        const streamingData = playerResponse.streamingData;
+
+        if (!streamingData || !videoDetails) {
+            throw new Error('No streaming data found');
+        }
+
+        // Extract formats
+        const formats = [];
+
+        // Combined formats (video + audio)
+        if (streamingData.formats) {
+            streamingData.formats.forEach(format => {
+                if (format.url) {
+                    formats.push({
+                        quality: format.qualityLabel || `${format.height}p` || 'Unknown',
+                        format: 'MP4',
+                        format_id: `yt_${format.itag}`,
+                        height: format.height,
+                        fps: format.fps || 30,
+                        url: format.url
+                    });
+                }
+            });
+        }
+
+        // Adaptive formats (video only or audio only)
+        if (streamingData.adaptiveFormats) {
+            streamingData.adaptiveFormats.forEach(format => {
+                if (format.url && format.mimeType.includes('video')) {
+                    formats.push({
+                        quality: format.qualityLabel || `${format.height}p` || 'Unknown',
+                        format: format.mimeType.includes('mp4') ? 'MP4' : 'WEBM',
+                        format_id: `yt_adaptive_${format.itag}`,
+                        height: format.height,
+                        fps: format.fps || 30,
+                        url: format.url
+                    });
+                }
+            });
+        }
+
+        const thumbnails = videoDetails.thumbnail?.thumbnails || [];
+        const bestThumbnail = thumbnails[thumbnails.length - 1]?.url || '';
+
+        logger.info('Successfully scraped YouTube video from HTML');
+
+        return {
+            title: videoDetails.title || 'YouTube Video',
+            duration: formatDuration(parseInt(videoDetails.lengthSeconds) || 0),
+            thumbnail: bestThumbnail,
+            uploader: videoDetails.author || 'Unknown',
+            view_count: parseInt(videoDetails.viewCount) || 0,
+            formats: formats.slice(0, 15).map(f => ({
+                quality: f.quality,
+                format: f.format,
+                format_id: f.format_id,
+                height: f.height
+            })),
+            platform: 'YouTube',
+            id: videoDetails.videoId,
+            extracted_at: new Date().toISOString(),
+            extraction_method: 'html_scraping'
+        };
+
+    } catch (error) {
+        logger.error(`YouTube HTML scraping failed: ${error.message}`);
+        throw error;
+    }
+}
+
+// Helper function to scrape Facebook video info directly from HTML
+async function scrapeFacebookVideo(url) {
+    const fetch = require('node-fetch');
+
+    try {
+        logger.info(`Scraping Facebook video from: ${url}`);
+
+        // Try method 1: Use yt-dlp with --cookies-from-browser option (works without login)
+        try {
+            logger.info('Trying yt-dlp with browser cookies...');
+            const { stdout } = await execAsync(`yt-dlp --dump-json --no-playlist "${url}"`, { timeout: 60000 });
+
+            const lines = stdout.trim().split('\n');
+            const jsonLine = lines.find(line => line.trim().startsWith('{'));
+
+            if (jsonLine) {
+                const info = JSON.parse(jsonLine);
+
+                logger.info('Successfully extracted Facebook video via yt-dlp');
+
+                return {
+                    title: info.title || 'Facebook Video',
+                    duration: info.duration ? formatDuration(info.duration) : 'Unknown',
+                    thumbnail: info.thumbnail,
+                    uploader: info.uploader || 'Facebook User',
+                    view_count: info.view_count || 0,
+                    formats: extractFormats(info.formats || []),
+                    platform: 'Facebook',
+                    id: info.id || url.split('/').pop(),
+                    extracted_at: new Date().toISOString(),
+                    extraction_method: 'yt-dlp'
+                };
+            }
+        } catch (ytdlpError) {
+            logger.warn(`yt-dlp method failed: ${ytdlpError.message}`);
+        }
+
+        // Try method 2: Fetch HTML with better headers (mimic real browser)
+        logger.info('Trying HTML scraping with enhanced headers...');
+
+        const response = await fetch(url, {
+            headers: {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7',
+                'Accept-Language': 'en-US,en;q=0.9',
+                'Accept-Encoding': 'gzip, deflate, br',
+                'Cache-Control': 'max-age=0',
+                'Sec-Ch-Ua': '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"',
+                'Sec-Ch-Ua-Mobile': '?0',
+                'Sec-Ch-Ua-Platform': '"Windows"',
+                'Sec-Fetch-Dest': 'document',
+                'Sec-Fetch-Mode': 'navigate',
+                'Sec-Fetch-Site': 'none',
+                'Sec-Fetch-User': '?1',
+                'Upgrade-Insecure-Requests': '1',
+                'DNT': '1',
+                'Connection': 'keep-alive'
+            },
+            timeout: 30000,
+            redirect: 'follow'
+        });
+
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
+
+        const html = await response.text();
+
+        // Extract video URLs from HTML
+        // Facebook embeds video URLs in various formats in the page source
+        const videoUrlPatterns = [
+            /"playable_url":"([^"]+)"/g,
+            /"browser_native_hd_url":"([^"]+)"/g,
+            /"browser_native_sd_url":"([^"]+)"/g,
+            /"playable_url_quality_hd":"([^"]+)"/g,
+            /sd_src:"([^"]+)"/g,
+            /hd_src:"([^"]+)"/g,
+            /"videoUrl":"([^"]+)"/g
+        ];
+
+        const videoUrls = [];
+
+        for (const pattern of videoUrlPatterns) {
+            let match;
+            while ((match = pattern.exec(html)) !== null) {
+                if (match[1]) {
+                    // Decode Unicode escape sequences
+                    const decodedUrl = match[1].replace(/\\u0025/g, '%').replace(/\\u002F/g, '/').replace(/\\\//g, '/').replace(/\\/g, '');
+                    if (decodedUrl.startsWith('http') && !videoUrls.includes(decodedUrl)) {
+                        videoUrls.push(decodedUrl);
+                    }
+                }
+            }
+        }
+
+        if (videoUrls.length === 0) {
+            throw new Error('No video URLs found in page HTML');
+        }
+
+        logger.info(`Found ${videoUrls.length} video URLs via HTML scraping`);
+
+        // Extract video metadata
+        let title = 'Facebook Video';
+        let thumbnail = null;
+
+        // Extract title from meta tags
+        const titleMatch = html.match(/<meta property="og:title" content="([^"]+)"/);
+        if (titleMatch) {
+            title = titleMatch[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#039;/g, "'");
+        }
+
+        // Extract thumbnail
+        const thumbnailMatch = html.match(/<meta property="og:image" content="([^"]+)"/);
+        if (thumbnailMatch) {
+            thumbnail = thumbnailMatch[1];
+        }
+
+        // Return video info in expected format
+        return {
+            title: title,
+            duration: 'Unknown',
+            thumbnail: thumbnail,
+            uploader: 'Facebook User',
+            view_count: 0,
+            formats: videoUrls.map((url, index) => ({
+                quality: index === 0 ? 'HD Video' : 'SD Video',
+                format: 'MP4',
+                format_id: `fb-scraped-${index}`,
+                direct_url: url,
+                has_direct_url: true
+            })),
+            platform: 'Facebook',
+            id: url.split('/').pop() || 'unknown',
+            extracted_at: new Date().toISOString(),
+            extraction_method: 'html_scraping'
+        };
+
+    } catch (error) {
+        logger.error(`Facebook scraping failed: ${error.message}`);
+        throw new Error(`Cannot extract Facebook video. Facebook may be blocking automated access. Try: 1) Using a different Facebook URL format (/watch/?v= instead of /share/), 2) Using a regular Facebook post URL`);
+    }
+}
+
+// Helper function to resolve Facebook share URLs to actual video URLs
+async function resolveFacebookUrl(url) {
+    const fetch = require('node-fetch');
+
+    try {
+        // Check if it's a Facebook share URL that needs resolving
+        const hostname = new URL(url).hostname.toLowerCase();
+        if (!hostname.includes('facebook.com') && !hostname.includes('fb.watch')) {
+            return url; // Not Facebook, return as-is
+        }
+
+        // If it's already a /watch/ or /videos/ URL, return as-is
+        return url;
+
+    } catch (error) {
+        logger.warn(`Facebook URL resolution failed: ${error.message}, using original URL`);
+        return url; // Return original URL if resolution fails
+    }
+}
+
 // Helper function to extract video info with validation
 async function getVideoInfo(url) {
     const validation = validateUrl(url);
@@ -291,7 +587,12 @@ async function getVideoInfo(url) {
 
     try {
         // Clean URL - remove any extra whitespace or duplicates
-        const cleanUrl = url.trim().replace(/\s+/g, '');
+        let cleanUrl = url.trim().replace(/\s+/g, '');
+
+        // Check for Instagram Stories (not supported without authentication)
+        if (cleanUrl.includes('instagram.com/stories/')) {
+            throw new Error('Instagram Stories require authentication and are not supported. Please use public Instagram posts, Reels, or IGTV videos instead.');
+        }
 
         // For Reddit, use JSON API (no auth required)
         const hostname = new URL(cleanUrl).hostname.toLowerCase();
@@ -299,22 +600,56 @@ async function getVideoInfo(url) {
             return await getRedditVideoInfo(cleanUrl);
         }
 
-        // For other platforms, use yt-dlp
-        const command = `yt-dlp --dump-json --no-playlist --restrict-filenames --write-subs --write-thumbnail "${cleanUrl}"`;
+        // For Facebook, check for share URLs and use HTML scraping
+        if (hostname.includes('facebook.com') || hostname.includes('fb.watch')) {
+            // Facebook share URLs need HTML scraping because yt-dlp can't access them
+            if (cleanUrl.includes('/share/p/') || cleanUrl.includes('/share/r/') || cleanUrl.includes('/share/v/')) {
+                logger.info('Facebook share URL detected, using HTML scraping');
+                return await scrapeFacebookVideo(cleanUrl);
+            }
 
-        const { stdout, stderr } = await execAsync(command, { timeout: 90000 });
-
-        if (stderr) {
-            logger.warn(`yt-dlp stderr for ${url}: ${stderr}`);
+            cleanUrl = await resolveFacebookUrl(cleanUrl);
+            logger.info(`Using resolved Facebook URL: ${cleanUrl}`);
         }
 
-        const lines = stdout.trim().split('\n');
-        const jsonLine = lines.find(line => line.trim().startsWith('{'));
-        if (!jsonLine) {
-            throw new Error('No JSON output from yt-dlp');
+        // For other platforms, try yt-dlp first, then HTML scraping as fallback (YouTube)
+        let info;
+
+        // For YouTube, use HTML scraping first (faster and no auth needed)
+        if (hostname.includes('youtube.com') || hostname.includes('youtu.be')) {
+            logger.info('Using HTML scraping for YouTube (no auth required)...');
+            try {
+                return await scrapeYouTubeVideo(cleanUrl);
+            } catch (scrapingError) {
+                logger.warn(`YouTube HTML scraping failed, trying yt-dlp: ${scrapingError.message}`);
+                // Fall back to yt-dlp if HTML scraping fails
+            }
         }
 
-        const info = JSON.parse(jsonLine);
+        try {
+            const command = `yt-dlp --dump-json --no-playlist --restrict-filenames --write-subs --write-thumbnail "${cleanUrl}"`;
+
+            const { stdout, stderr } = await execAsync(command, { timeout: 180000 }); // Increased to 3 minutes
+
+            if (stderr) {
+                logger.warn(`yt-dlp stderr for ${url}: ${stderr}`);
+            }
+
+            const lines = stdout.trim().split('\n');
+            const jsonLine = lines.find(line => line.trim().startsWith('{'));
+            if (!jsonLine) {
+                throw new Error('No JSON output from yt-dlp');
+            }
+
+            info = JSON.parse(jsonLine);
+        } catch (ytdlpError) {
+            // If yt-dlp fails for YouTube, try HTML scraping as last resort
+            if (hostname.includes('youtube.com') || hostname.includes('youtu.be')) {
+                logger.warn(`yt-dlp failed for YouTube, trying HTML scraping: ${ytdlpError.message}`);
+                return await scrapeYouTubeVideo(cleanUrl);
+            }
+            throw ytdlpError;
+        }
 
         const thumbnailUrl = info.thumbnail || (info.thumbnails && info.thumbnails[0] ? info.thumbnails[0].url : null);
 
@@ -531,6 +866,28 @@ function formatFileSize(bytes) {
 
 // API Routes
 
+// Get download limit status for client synchronization
+app.get('/api/download-limit/status', (req, res) => {
+    try {
+        // Access the rate limiter's store to get remaining requests
+        // express-rate-limit stores data in memory by default
+        const clientKey = req.ip; // Same key used by downloadLimiter
+
+        // Since we can't directly access the internal store, we'll return the limit info
+        // The client will track based on 429 responses from actual download attempts
+        res.json({
+            maxDownloads: 20,
+            windowMs: 3600000, // 1 hour in ms
+            // Note: Actual remaining count is tracked server-side per IP
+            // Client should handle 429 responses to show accurate remaining count
+            message: 'Rate limit enforced server-side by IP address'
+        });
+    } catch (error) {
+        logger.error('Download limit status error:', error);
+        res.status(500).json({ error: 'Failed to get download limit status' });
+    }
+});
+
 // Enhanced health check
 app.get('/api/health', async (req, res) => {
     try {
@@ -626,7 +983,7 @@ function sanitizeFilename(filename) {
 app.post('/api/video/download', async (req, res) => {
     let downloadId;
     try {
-        const { url, format_id, quality } = req.body;
+        const { url, format_id, quality, direct_url } = req.body;
 
         if (!url || typeof url !== 'string' || url.trim().length === 0) {
             return res.status(400).json({ error: 'Valid URL is required' });
@@ -648,6 +1005,14 @@ app.post('/api/video/download', async (req, res) => {
             return res.status(400).json({ error: 'Invalid quality parameter' });
         }
 
+        // Validate direct_url if provided
+        if (direct_url) {
+            const directUrlValidation = validateUrl(direct_url);
+            if (!directUrlValidation.valid) {
+                return res.status(400).json({ error: 'Invalid direct URL' });
+            }
+        }
+
         const ytDlpStatus = await checkYtDlp();
         if (!ytDlpStatus.installed) {
             return res.status(500).json({ error: 'yt-dlp not available' });
@@ -657,7 +1022,106 @@ app.post('/api/video/download', async (req, res) => {
         const videoInfo = await getVideoInfo(cleanUrl);
         const sanitizedTitle = sanitizeFilename(videoInfo.title);
 
+        // Check video duration to prevent server overload (max 10 minutes for non-audio downloads)
+        if (quality !== 'Audio Only') {
+            // Parse duration from videoInfo to get seconds
+            const durationStr = videoInfo.duration;
+            let durationSeconds = 0;
+
+            if (durationStr && durationStr !== 'Unknown') {
+                // Duration format: "H:MM:SS" or "M:SS"
+                const parts = durationStr.split(':').map(p => parseInt(p));
+                if (parts.length === 3) {
+                    // H:MM:SS
+                    durationSeconds = parts[0] * 3600 + parts[1] * 60 + parts[2];
+                } else if (parts.length === 2) {
+                    // M:SS
+                    durationSeconds = parts[0] * 60 + parts[1];
+                } else if (parts.length === 1) {
+                    // SS
+                    durationSeconds = parts[0];
+                }
+
+                // Maximum allowed duration: 10 minutes (600 seconds)
+                const MAX_DURATION = 600;
+                if (durationSeconds > MAX_DURATION) {
+                    logger.warn(`Video too long: ${durationSeconds}s (max: ${MAX_DURATION}s) for IP ${req.ip}`);
+                    return res.status(400).json({
+                        error: `Video is too long (${videoInfo.duration}). Maximum allowed duration is 10 minutes to prevent server overload. Please try a shorter video.`
+                    });
+                }
+            }
+        }
+
         downloadId = uuidv4();
+
+        // If direct_url is provided, download directly and apply watermark
+        if (direct_url) {
+            logger.info(`Downloading from direct URL with watermark...`);
+
+            const tempFile = path.join(downloadsDir, `${downloadId}_temp.mp4`);
+            const outputFile = path.join(downloadsDir, `${downloadId}.mp4`);
+            const watermarkFilter = "drawtext=text=savevideoz.com:fontsize=24:fontcolor=white@0.6:x=w-tw-20:y=h-th-20:shadowcolor=black@0.5:shadowx=2:shadowy=2";
+
+            try {
+                // Download video from direct URL
+                await execAsync(`curl -L -o "${tempFile}" "${direct_url}"`, { timeout: 600000 }); // 10 minutes
+
+                // Apply watermark with FFmpeg
+                await execAsync(`ffmpeg -i "${tempFile}" -vf '${watermarkFilter}' -c:v libx264 -c:a aac -movflags +faststart "${outputFile}"`, { timeout: 600000 }); // 10 minutes
+
+                // Clean up temp file
+                fs.unlinkSync(tempFile);
+
+                // Rename with sanitized title
+                const finalFileName = `${sanitizedTitle}.mp4`;
+                let finalFilePath = path.join(downloadsDir, finalFileName);
+                let counter = 1;
+                while (fs.existsSync(finalFilePath)) {
+                    finalFilePath = path.join(downloadsDir, `${sanitizedTitle}_${counter}.mp4`);
+                    counter++;
+                }
+
+                fs.renameSync(outputFile, finalFilePath);
+
+                const stats = fs.statSync(finalFilePath);
+                const finalName = path.basename(finalFilePath);
+
+                res.json({
+                    success: true,
+                    downloadId,
+                    filename: finalName,
+                    size: formatFileSize(stats.size),
+                    size_bytes: stats.size,
+                    downloadUrl: `/api/download/${downloadId}/${encodeURIComponent(finalName)}`,
+                    platform: detectPlatform(cleanUrl),
+                    expires: new Date(Date.now() + 3600000).toISOString()
+                });
+
+                // Cleanup after 1 hour
+                setTimeout(() => {
+                    try {
+                        if (fs.existsSync(finalFilePath)) {
+                            fs.unlinkSync(finalFilePath);
+                        }
+                    } catch (cleanupError) {
+                        logger.error('Cleanup error:', cleanupError);
+                    }
+                }, 3600000);
+
+                logger.info(`Direct URL download successful: ${finalName} (${formatFileSize(stats.size)})`);
+                return;
+
+            } catch (directDownloadErr) {
+                // Clean up any partial files
+                [tempFile, outputFile].forEach(file => {
+                    try {
+                        if (fs.existsSync(file)) fs.unlinkSync(file);
+                    } catch {}
+                });
+                throw new Error(`Direct URL download failed: ${directDownloadErr.message}`);
+            }
+        }
 
         // Special handling for Reddit videos (use direct URLs and ffmpeg merge)
         if (videoInfo.platform === 'Reddit' && videoInfo.reddit_video_url) {
@@ -669,22 +1133,25 @@ app.post('/api/video/download', async (req, res) => {
 
             try {
                 // Download video stream
-                await execAsync(`curl -L -o "${videoFile}" "${videoInfo.reddit_video_url}"`, { timeout: 300000 });
+                await execAsync(`curl -L -o "${videoFile}" "${videoInfo.reddit_video_url}"`, { timeout: 600000 }); // 10 minutes
 
                 // Try to download audio stream (may not exist for all videos)
-                try {
-                    await execAsync(`curl -L -o "${audioFile}" "${videoInfo.reddit_audio_url}"`, { timeout: 300000 });
+                const watermarkFilter = "drawtext=text=savevideoz.com:fontsize=24:fontcolor=white@0.6:x=w-tw-20:y=h-th-20:shadowcolor=black@0.5:shadowx=2:shadowy=2";
 
-                    // Merge video and audio with ffmpeg
-                    await execAsync(`ffmpeg -i "${videoFile}" -i "${audioFile}" -c:v copy -c:a aac "${outputFile}"`, { timeout: 300000 });
+                try {
+                    await execAsync(`curl -L -o "${audioFile}" "${videoInfo.reddit_audio_url}"`, { timeout: 600000 }); // 10 minutes
+
+                    // Merge video and audio with ffmpeg, add watermark
+                    await execAsync(`ffmpeg -i "${videoFile}" -i "${audioFile}" -vf '${watermarkFilter}' -c:v libx264 -c:a aac "${outputFile}"`, { timeout: 600000 }); // 10 minutes
 
                     // Clean up temp files
                     fs.unlinkSync(videoFile);
                     fs.unlinkSync(audioFile);
                 } catch (audioErr) {
-                    // No audio stream, just use video
+                    // No audio stream, just use video with watermark
                     logger.warn('Audio stream not available, using video only');
-                    fs.renameSync(videoFile, outputFile);
+                    await execAsync(`ffmpeg -i "${videoFile}" -vf '${watermarkFilter}' -c:v libx264 "${outputFile}"`, { timeout: 600000 }); // 10 minutes
+                    fs.unlinkSync(videoFile);
                 }
 
                 // Rename with sanitized title
@@ -737,39 +1204,99 @@ app.post('/api/video/download', async (req, res) => {
             }
         }
 
+        // Check if platform requires forced watermarking (TikTok, Twitter, LinkedIn, etc.)
+        // These platforms serve pre-merged MP4 files that yt-dlp downloads without re-encoding
+        // SKIP watermarking for Facebook to speed up downloads (Facebook videos are large and slow to process)
+        const hostname = new URL(cleanUrl).hostname.toLowerCase();
+        const requiresForcedWatermark = hostname.includes('tiktok.com') ||
+                                        hostname.includes('twitter.com') ||
+                                        hostname.includes('x.com') ||
+                                        hostname.includes('linkedin.com');
+
+        const skipWatermark = hostname.includes('facebook.com') || hostname.includes('fb.watch');
+
         // For non-Reddit platforms, use yt-dlp
         let command;
+        const watermarkFilter = "drawtext=text=savevideoz.com:fontsize=24:fontcolor=white@0.6:x=w-tw-20:y=h-th-20:shadowcolor=black@0.5:shadowx=2:shadowy=2";
+
         if (quality === 'Audio Only') {
             command = `yt-dlp -f "bestaudio" --extract-audio --audio-format mp3 --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
+        } else if (requiresForcedWatermark) {
+            // TikTok and similar platforms: download first, then apply watermark separately
+            // This ensures watermark is ALWAYS applied even for pre-merged MP4 files
+            logger.info('Using forced watermarking for TikTok/similar platform...');
+            command = `yt-dlp -f "best" --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}_temp.%(ext)s" "${cleanUrl}"`;
+        } else if (skipWatermark) {
+            // Facebook: Skip watermarking for faster downloads
+            logger.info('Downloading Facebook video without watermark for speed...');
+            if (format_id) {
+                command = `yt-dlp -f "${format_id}+bestaudio/best" --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
+            } else {
+                command = `yt-dlp -f "best" --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
+            }
         } else if (format_id) {
-            // When a specific format is selected, merge it with best audio
-            command = `yt-dlp -f "${format_id}+bestaudio/best" --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --recode-video mp4 --postprocessor-args "ffmpeg:-c:v libx264 -c:a aac -movflags +faststart" --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
+            // When a specific format is selected, merge it with best audio and add watermark
+            command = `yt-dlp -f "${format_id}+bestaudio/best" --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --recode-video mp4 --postprocessor-args "ffmpeg:-vf '${watermarkFilter}' -c:v libx264 -c:a aac -movflags +faststart" --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
         } else if (quality && quality.endsWith('p')) {
             const height = parseInt(quality.replace('p', ''));
             if (height > 0 && height <= 2160) {
-                // Download exact quality or best available below it
-                command = `yt-dlp -f "bestvideo[height=${height}][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height=${height}]+bestaudio/bestvideo[height<=${height}][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height<=${height}]+bestaudio/best[height<=${height}]" --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --recode-video mp4 --postprocessor-args "ffmpeg:-c:v libx264 -c:a aac -movflags +faststart" --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
+                // Download exact quality or best available below it with watermark
+                command = `yt-dlp -f "bestvideo[height=${height}][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height=${height}]+bestaudio/bestvideo[height<=${height}][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height<=${height}]+bestaudio/best[height<=${height}]" --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --recode-video mp4 --postprocessor-args "ffmpeg:-vf '${watermarkFilter}' -c:v libx264 -c:a aac -movflags +faststart" --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
             } else {
-                command = `yt-dlp -f "bestvideo[height=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height=720]+bestaudio/bestvideo[height<=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height<=720]+bestaudio/best[height<=720]" --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --recode-video mp4 --postprocessor-args "ffmpeg:-c:v libx264 -c:a aac -movflags +faststart" --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
+                command = `yt-dlp -f "bestvideo[height=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height=720]+bestaudio/bestvideo[height<=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height<=720]+bestaudio/best[height<=720]" --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --recode-video mp4 --postprocessor-args "ffmpeg:-vf '${watermarkFilter}' -c:v libx264 -c:a aac -movflags +faststart" --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
             }
         } else {
-            command = `yt-dlp -f "bestvideo[height=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height=720]+bestaudio/bestvideo[height<=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height<=720]+bestaudio/best[height<=720]" --recode-video mp4 --postprocessor-args "ffmpeg:-c:v libx264 -c:a aac -movflags +faststart" --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
+            command = `yt-dlp -f "bestvideo[height=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height=720]+bestaudio/bestvideo[height<=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height<=720]+bestaudio/best[height<=720]" --recode-video mp4 --postprocessor-args "ffmpeg:-vf '${watermarkFilter}' -c:v libx264 -c:a aac -movflags +faststart" --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
         }
 
         logger.info(`Download started for IP ${req.ip}: ${cleanUrl.substring(0, 50)}... (ID: ${downloadId})`);
 
         const { stdout, stderr } = await execAsync(command, {
-            timeout: 600000, // 10 minutes
-            maxBuffer: 1024 * 1024 * 50 // 50MB buffer
+            timeout: 900000, // 15 minutes - increased for large files
+            maxBuffer: 1024 * 1024 * 100 // 100MB buffer - increased for large files
         });
 
         if (stderr) {
             logger.warn(`Download stderr: ${stderr}`);
         }
 
+        // If this is a forced watermark platform (TikTok), apply watermark now
+        if (requiresForcedWatermark && quality !== 'Audio Only') {
+            logger.info('Applying forced watermark with FFmpeg...');
+
+            // Find the temp file
+            const files = fs.readdirSync(downloadsDir);
+            const tempFile = files.find(file => file.includes(`${downloadId}_temp`));
+
+            if (!tempFile) {
+                throw new Error('Temporary download file not found for watermarking');
+            }
+
+            const tempFilePath = path.join(downloadsDir, tempFile);
+            const tempExt = path.extname(tempFile);
+            const outputFile = path.join(downloadsDir, `${downloadId}${tempExt}`);
+
+            try {
+                // Apply watermark with FFmpeg
+                await execAsync(`ffmpeg -i "${tempFilePath}" -vf '${watermarkFilter}' -c:v libx264 -c:a aac -movflags +faststart "${outputFile}"`, { timeout: 600000 }); // 10 minutes
+
+                // Clean up temp file
+                fs.unlinkSync(tempFilePath);
+
+                logger.info('Watermark applied successfully via forced re-encoding');
+            } catch (watermarkError) {
+                // Clean up on error
+                try {
+                    if (fs.existsSync(tempFilePath)) fs.unlinkSync(tempFilePath);
+                    if (fs.existsSync(outputFile)) fs.unlinkSync(outputFile);
+                } catch {}
+                throw new Error(`Failed to apply watermark: ${watermarkError.message}`);
+            }
+        }
+
         // Find downloaded file
         const files = fs.readdirSync(downloadsDir);
-        let downloadedFile = files.find(file => file.includes(downloadId));
+        let downloadedFile = files.find(file => file.includes(downloadId) && !file.includes('_temp'));
 
         if (!downloadedFile) {
             // Check for .part files or similar
@@ -975,7 +1502,11 @@ app.get('/api/download/:downloadId/:filename', (req, res) => {
     res.setHeader('Content-Disposition', `attachment; filename="${decodedFilename.replace(/[^\x20-\x7E]/g, '_')}"; filename*=UTF-8''${encodedFilename}`);
     res.setHeader('Content-Length', stats.size.toString());
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-    
+    res.setHeader('Connection', 'keep-alive');
+
+    // Set socket timeout to prevent hanging (5 minutes)
+    req.socket.setTimeout(300000);
+
     // Support range requests for better download performance
     let fileStream;
     const range = req.headers.range;
@@ -991,29 +1522,48 @@ app.get('/api/download/:downloadId/:filename', (req, res) => {
         res.setHeader('Accept-Ranges', 'bytes');
         res.setHeader('Content-Length', chunksize);
 
-        fileStream = fs.createReadStream(filePath, { start, end, highWaterMark: 1024 * 1024 }); // 1MB buffer // Range request
+        // Larger buffer (4MB) to reduce I/O and handle backpressure better
+        fileStream = fs.createReadStream(filePath, { start, end, highWaterMark: 4 * 1024 * 1024 });
     } else {
         res.setHeader('Accept-Ranges', 'bytes');
 
-        // Stream file with larger buffer for better performance
-        fileStream = fs.createReadStream(filePath, { highWaterMark: 1024 * 1024 }); // 1MB buffer
+        // Larger buffer (4MB) for better streaming performance
+        fileStream = fs.createReadStream(filePath, { highWaterMark: 4 * 1024 * 1024 });
     }
     
+    // Handle socket/connection errors
+    req.on('error', (err) => {
+        logger.error(`Request error during download: ${err.message}`);
+        fileStream.destroy();
+    });
+
+    req.on('aborted', () => {
+        logger.info(`Download aborted by client: ${decodedFilename}`);
+        fileStream.destroy();
+    });
+
+    req.socket.on('timeout', () => {
+        logger.warn(`Socket timeout for ${decodedFilename}`);
+        fileStream.destroy();
+        if (!res.headersSent) {
+            res.status(408).json({ error: 'Request timeout' });
+        }
+    });
+
     fileStream.on('error', (err) => {
         logger.error('File stream error:', err);
         if (!res.headersSent) {
             res.status(500).json({ error: 'Failed to stream file' });
         }
     });
-    
+
     fileStream.on('end', () => {
         logger.info(`File served successfully: ${decodedFilename} to IP ${req.ip}`);
-        // Optional: delete after serving (but keep for 1 hour as per policy)
     });
-    
+
     // Pipe the stream to response
     fileStream.pipe(res);
-    
+
     // Cleanup on error
     res.on('finish', () => {
         if (res.statusCode >= 400) {

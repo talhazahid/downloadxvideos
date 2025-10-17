@@ -22,4 +22,4 @@ Disallow: /
 User-agent: Claude-Web
 Disallow: /
 
-Sitemap: https://savevideos.pk/sitemap.xml
+Sitemap: https://savevideoz.com/sitemap.xml

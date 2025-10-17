@@ -11,45 +11,102 @@ const ClientExtractors = {
 
             console.log('Extracting YouTube video via client-side API:', videoId);
 
-            // Use YouTube's internal API (innertube) - multiple client fallbacks
+            // Use YouTube's internal API (innertube) - multiple client fallbacks with enhanced headers
             const clients = [
-                { name: 'ANDROID', version: '17.31.35' },
-                { name: 'IOS', version: '17.33.2' },
-                { name: 'WEB', version: '2.20230622.06.00' },
-                { name: 'TVHTML5_SIMPLY_EMBEDDED_PLAYER', version: '2.0' }
+                {
+                    name: 'ANDROID',
+                    version: '19.09.37',
+                    clientName: 3,
+                    osName: 'Android',
+                    osVersion: '14',
+                    androidSdkVersion: 34,
+                    userAgent: 'com.google.android.youtube/19.09.37 (Linux; U; Android 14) gzip'
+                },
+                {
+                    name: 'IOS',
+                    version: '19.09.3',
+                    clientName: 5,
+                    deviceMake: 'Apple',
+                    deviceModel: 'iPhone16,2',
+                    osName: 'iOS',
+                    osVersion: '17.5.1.21F90',
+                    userAgent: 'com.google.ios.youtube/19.09.3 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)'
+                },
+                {
+                    name: 'WEB',
+                    version: '2.20240304.00.00',
+                    clientName: 1,
+                    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36'
+                },
+                {
+                    name: 'MWEB',
+                    version: '2.20240304.08.00',
+                    clientName: 2,
+                    userAgent: 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.6261.105 Mobile Safari/537.36'
+                }
             ];
 
             for (const client of clients) {
                 try {
-                    const response = await fetch('https://www.youtube.com/youtubei/v1/player?key=AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8', {
+                    const context = {
+                        client: {
+                            hl: 'en',
+                            gl: 'US',
+                            clientName: client.clientName,
+                            clientVersion: client.version,
+                        }
+                    };
+
+                    // Add platform-specific context
+                    if (client.osName) context.client.osName = client.osName;
+                    if (client.osVersion) context.client.osVersion = client.osVersion;
+                    if (client.androidSdkVersion) context.client.androidSdkVersion = client.androidSdkVersion;
+                    if (client.deviceMake) context.client.deviceMake = client.deviceMake;
+                    if (client.deviceModel) context.client.deviceModel = client.deviceModel;
+
+                    const payload = {
+                        videoId: videoId,
+                        context: context,
+                        contentCheckOk: true,
+                        racyCheckOk: true
+                    };
+
+                    const headers = {
+                        'Content-Type': 'application/json',
+                        'User-Agent': client.userAgent
+                    };
+
+                    // Only add web-specific headers for web clients
+                    if (client.name === 'WEB' || client.name === 'MWEB') {
+                        headers['X-YouTube-Client-Name'] = client.clientName.toString();
+                        headers['X-YouTube-Client-Version'] = client.version;
+                        headers['Origin'] = 'https://www.youtube.com';
+                        headers['Referer'] = 'https://www.youtube.com/';
+                    }
+
+                    console.log(`Trying YouTube ${client.name} client...`);
+
+                    // Use CORS proxy to bypass browser restrictions
+                    const response = await fetch('/api/youtube/proxy', {
                         method: 'POST',
                         headers: {
-                            'Content-Type': 'application/json',
-                            'Origin': 'https://www.youtube.com',
-                            'Referer': 'https://www.youtube.com/'
+                            'Content-Type': 'application/json'
                         },
-                        body: JSON.stringify({
-                            videoId: videoId,
-                            context: {
-                                client: {
-                                    clientName: client.name,
-                                    clientVersion: client.version,
-                                    hl: 'en',
-                                    gl: 'US'
-                                }
-                            }
-                        })
+                        body: JSON.stringify({ videoId, client })
                     });
 
                     if (!response.ok) {
-                        console.warn(`YouTube ${client.name} client failed:`, response.status);
+                        console.warn(`YouTube ${client.name} client failed with status:`, response.status);
                         continue;
                     }
 
                     const data = await response.json();
 
-                    if (data.playabilityStatus?.status === 'UNPLAYABLE') {
-                        console.warn(`Video unplayable with ${client.name} client`);
+                    // Check playability
+                    if (data.playabilityStatus?.status === 'UNPLAYABLE' ||
+                        data.playabilityStatus?.status === 'ERROR' ||
+                        data.playabilityStatus?.status === 'LOGIN_REQUIRED') {
+                        console.warn(`Video unplayable with ${client.name} client:`, data.playabilityStatus?.reason);
                         continue;
                     }
 
@@ -59,7 +116,7 @@ const ClientExtractors = {
                         continue;
                     }
 
-                    console.log(`Successfully extracted with ${client.name} client`);
+                    console.log(`✅ Successfully extracted with ${client.name} client`);
 
                     // Parse formats
                     const formats = [];
@@ -74,8 +131,8 @@ const ClientExtractors = {
                                     format_id: `yt_${format.itag}`,
                                     height: format.height,
                                     fps: format.fps || 30,
-                                    direct_url: null, // Disable direct download - YouTube URLs need auth/CORS handling
-                                    has_direct_url: false, // Force server-side download for proper handling
+                                    direct_url: format.url, // Enable direct download
+                                    has_direct_url: true, // Try direct download first
                                     filesize: format.contentLength
                                 });
                             }
@@ -92,8 +149,8 @@ const ClientExtractors = {
                                     format_id: `yt_adaptive_${format.itag}`,
                                     height: format.height,
                                     fps: format.fps || 30,
-                                    direct_url: null, // Disable direct download
-                                    has_direct_url: false, // Force server-side download
+                                    direct_url: format.url,
+                                    has_direct_url: true,
                                     filesize: format.contentLength
                                 });
                             }
@@ -118,7 +175,7 @@ const ClientExtractors = {
                     };
 
                 } catch (clientError) {
-                    console.warn(`YouTube ${client.name} extraction failed:`, clientError);
+                    console.warn(`YouTube ${client.name} extraction failed:`, clientError.message);
                     continue;
                 }
             }
@@ -210,9 +267,19 @@ const ClientExtractors = {
         try {
             console.log('Extracting Instagram video via client-side:', url);
 
-            // Extract shortcode from URL
-            const shortcode = url.match(/(?:p|reel|tv)\/([A-Za-z0-9_-]+)/)?.[1];
-            if (!shortcode) throw new Error('Invalid Instagram URL');
+            // Extract shortcode from URL (supports posts, reels, tv, and stories)
+            let shortcode = url.match(/(?:p|reel|tv)\/([A-Za-z0-9_-]+)/)?.[1];
+
+            // Check if it's a story URL (e.g., /stories/username/story_id)
+            if (!shortcode) {
+                const storyMatch = url.match(/stories\/[^\/]+\/(\d+)/);
+                if (storyMatch) {
+                    // Instagram Stories require authentication - throw error for client-side
+                    throw new Error('Instagram Stories require authentication. Our service currently only supports public posts, Reels, and IGTV videos.');
+                }
+            }
+
+            if (!shortcode) throw new Error('Invalid Instagram URL - unable to extract shortcode or story ID');
 
             // Method 1: Try Instagram's public GraphQL endpoint
             try {
@@ -363,10 +430,17 @@ const ClientExtractors = {
     // Check if platform supports client-side extraction
     supportsClientSide(url) {
         const hostname = new URL(url).hostname.toLowerCase();
-        // YouTube and Reddit work best with client-side
+        // Try client-side for ALL platforms first (fastest - direct CDN download)
         return hostname.includes('youtube.com') ||
                hostname.includes('youtu.be') ||
-               hostname.includes('reddit.com');
+               hostname.includes('reddit.com') ||
+               hostname.includes('instagram.com') ||
+               hostname.includes('facebook.com') ||
+               hostname.includes('fb.watch') ||
+               hostname.includes('tiktok.com') ||
+               hostname.includes('twitter.com') ||
+               hostname.includes('x.com') ||
+               hostname.includes('linkedin.com');
     }
 };
 

@@ -15,10 +15,10 @@ const createVideoDownloaderApp = (platformFilter = null) => {
                 platformFilter: platformFilter,
                 downloadAbortController: null, // Track ongoing download
                 progressInterval: null, // Track progress simulation
-                downloadsRemaining: null, // Downloads left this hour
-                maxDownloadsPerHour: 10, // Maximum downloads per hour
+                maxDownloadsPerHour: 20, // Server-enforced limit (by IP address)
+                downloadsRemaining: null, // Track remaining downloads
                 supportedPlatforms: [
-                    // 'youtube.com', 'youtu.be', // YouTube disabled
+                    'youtube.com', 'youtu.be',
                     'instagram.com',
                     'facebook.com', 'fb.watch',
                     'tiktok.com',
@@ -31,8 +31,8 @@ const createVideoDownloaderApp = (platformFilter = null) => {
         mounted() {
             // Cancel downloads on page refresh/close
             window.addEventListener('beforeunload', this.cancelDownload);
-            // Initialize download count
-            this.updateDownloadCount();
+            // Load download count from localStorage
+            this.loadDownloadCount();
         },
         beforeUnmount() {
             // Clean up event listener
@@ -48,6 +48,10 @@ const createVideoDownloaderApp = (platformFilter = null) => {
                         // Handle Twitter/X special case - both twitter.com and x.com are valid
                         if (this.platformFilter === 'twitter.com') {
                             return url.hostname.includes('twitter.com') || url.hostname.includes('x.com');
+                        }
+                        // Handle YouTube special case - both youtube.com and youtu.be are valid
+                        if (this.platformFilter === 'youtube.com') {
+                            return url.hostname.includes('youtube.com') || url.hostname.includes('youtu.be');
                         }
                         return url.hostname.includes(this.platformFilter);
                     }
@@ -81,6 +85,57 @@ const createVideoDownloaderApp = (platformFilter = null) => {
             }
         },
         methods: {
+            loadDownloadCount() {
+                // Load download tracking from localStorage
+                const stored = localStorage.getItem('downloadTracking');
+                if (stored) {
+                    const data = JSON.parse(stored);
+                    const now = Date.now();
+                    // Reset if window expired (1 hour)
+                    if (now - data.windowStart > 3600000) {
+                        this.downloadsRemaining = this.maxDownloadsPerHour;
+                        this.saveDownloadCount();
+                    } else {
+                        this.downloadsRemaining = Math.max(0, this.maxDownloadsPerHour - data.count);
+                    }
+                } else {
+                    this.downloadsRemaining = this.maxDownloadsPerHour;
+                    this.saveDownloadCount();
+                }
+            },
+
+            saveDownloadCount() {
+                const stored = localStorage.getItem('downloadTracking');
+                let data;
+                if (stored) {
+                    data = JSON.parse(stored);
+                    const now = Date.now();
+                    // Reset if window expired
+                    if (now - data.windowStart > 3600000) {
+                        data = { count: 0, windowStart: now };
+                    }
+                } else {
+                    data = { count: 0, windowStart: Date.now() };
+                }
+                localStorage.setItem('downloadTracking', JSON.stringify(data));
+            },
+
+            incrementDownloadCount() {
+                const stored = localStorage.getItem('downloadTracking');
+                let data = stored ? JSON.parse(stored) : { count: 0, windowStart: Date.now() };
+                const now = Date.now();
+
+                // Reset if window expired
+                if (now - data.windowStart > 3600000) {
+                    data = { count: 1, windowStart: now };
+                } else {
+                    data.count += 1;
+                }
+
+                localStorage.setItem('downloadTracking', JSON.stringify(data));
+                this.downloadsRemaining = Math.max(0, this.maxDownloadsPerHour - data.count);
+            },
+
             cancelDownload() {
                 // Abort any ongoing download
                 if (this.downloadAbortController) {
@@ -116,9 +171,9 @@ const createVideoDownloaderApp = (platformFilter = null) => {
                         this.error = `Please enter a valid ${this.platformFilter} URL`;
                     } else if (platformName && platformName !== '') {
                         // Detected a platform but not supported
-                        this.error = `Sorry, ${platformName} is not supported at this time. Supported platforms: Facebook, Instagram, TikTok, Twitter, LinkedIn`;
+                        this.error = `Sorry, ${platformName} is not supported at this time. Supported platforms: YouTube, Facebook, Instagram, TikTok, Twitter, LinkedIn`;
                     } else {
-                        this.error = 'Please enter a valid video URL from supported platforms (Facebook, Instagram, TikTok, Twitter, LinkedIn)';
+                        this.error = 'Please enter a valid video URL from supported platforms (YouTube, Facebook, Instagram, TikTok, Twitter, LinkedIn)';
                     }
                     return;
                 }
@@ -128,10 +183,10 @@ const createVideoDownloaderApp = (platformFilter = null) => {
                 this.videoData = null;
 
                 try {
-                    // Try client-side extraction first (YouTube & Reddit work best)
+                    // Try client-side extraction first (works better for Facebook/Instagram)
+                    // Downloads will still go through server for watermarking
                     if (window.ClientExtractors && ClientExtractors.supportsClientSide(this.videoUrl)) {
-                        console.log('Attempting client-side extraction (browser-based, no IP blocks)...');
-
+                        console.log('Attempting client-side extraction (browser-based)...');
                         try {
                             this.videoData = await ClientExtractors.extract(this.videoUrl);
                             this.selectedFormat = this.videoData.formats[0];
@@ -146,6 +201,8 @@ const createVideoDownloaderApp = (platformFilter = null) => {
                     console.log('Using server-side extraction...');
                     const response = await axios.post('/api/video/info', {
                         url: this.videoUrl
+                    }, {
+                        timeout: 180000 // 3 minutes timeout for video info
                     });
 
                     this.videoData = response.data;
@@ -198,42 +255,6 @@ const createVideoDownloaderApp = (platformFilter = null) => {
                 }
             },
 
-            getDownloadData() {
-                // Get download data from localStorage
-                const data = localStorage.getItem('downloadData');
-                if (data) {
-                    return JSON.parse(data);
-                }
-                return { count: 0, resetTime: Date.now() + 3600000 }; // Reset in 1 hour
-            },
-
-            setDownloadData(data) {
-                // Save download data to localStorage
-                localStorage.setItem('downloadData', JSON.stringify(data));
-            },
-
-            updateDownloadCount() {
-                const data = this.getDownloadData();
-                const now = Date.now();
-
-                // Check if hour has passed
-                if (now >= data.resetTime) {
-                    // Reset counter
-                    data.count = 0;
-                    data.resetTime = now + 3600000; // Next hour
-                    this.setDownloadData(data);
-                }
-
-                this.downloadsRemaining = this.maxDownloadsPerHour - data.count;
-            },
-
-            incrementDownloadCount() {
-                const data = this.getDownloadData();
-                data.count = Math.min(data.count + 1, this.maxDownloadsPerHour);
-                this.setDownloadData(data);
-                this.updateDownloadCount();
-            },
-
             async downloadVideo() {
                 if (!this.selectedFormat) return;
 
@@ -241,68 +262,43 @@ const createVideoDownloaderApp = (platformFilter = null) => {
                 this.startProgressSimulation();
 
                 try {
-                    // Try direct download if URL is available (faster - downloads from source CDN)
-                    if (this.selectedFormat.has_direct_url && this.selectedFormat.direct_url) {
-                        console.log('Attempting direct download from CDN...');
-
-                        try {
-                            // Use fetch with blob for direct download from source
-                            const response = await fetch(this.selectedFormat.direct_url);
-
-                            if (response.ok) {
-                                const blob = await response.blob();
-                                const url = window.URL.createObjectURL(blob);
-
-                                // Generate filename from video title and quality
-                                const ext = this.selectedFormat.format.toLowerCase();
-                                const filename = `${this.videoData.title.replace(/[^a-z0-9]/gi, '_')}_${this.selectedFormat.quality}.${ext}`;
-
-                                const link = document.createElement('a');
-                                link.href = url;
-                                link.download = filename;
-                                document.body.appendChild(link);
-                                link.click();
-                                document.body.removeChild(link);
-
-                                // Clean up blob URL
-                                setTimeout(() => window.URL.revokeObjectURL(url), 100);
-
-                                console.log('Direct download successful!');
-                                this.stopProgressSimulation(true); // Complete progress
-                                this.incrementDownloadCount(); // Track download
-                                this.downloadLoading = false;
-                                return;
-                            } else {
-                                console.warn('Direct download failed, falling back to server download...');
-                            }
-                        } catch (directErr) {
-                            console.warn('Direct download error, falling back to server download:', directErr);
-                        }
-                    }
-
-                    // Fallback to server-side download (for platforms without direct URLs or if direct fails)
-                    console.log('Using server-side download...');
-                    const response = await axios.post('/api/video/download', {
+                    // Server-side download with watermarking
+                    // Pass direct_url to server if available
+                    console.log('Using server-side download with watermarking...');
+                    const payload = {
                         url: this.videoUrl,
                         format_id: this.selectedFormat.format_id,
                         quality: this.selectedFormat.quality
+                    };
+
+                    // If client-side extraction provided a direct URL, send it to server
+                    if (this.selectedFormat.direct_url) {
+                        payload.direct_url = this.selectedFormat.direct_url;
+                    }
+
+                    const response = await axios.post('/api/video/download', payload, {
+                        timeout: 900000 // 15 minutes timeout - increased for large files
                     });
 
                     if (response.data.success) {
                         const link = document.createElement('a');
                         link.href = response.data.downloadUrl;
                         link.download = response.data.filename;
-                        link.target = '_blank';
                         document.body.appendChild(link);
                         link.click();
                         document.body.removeChild(link);
                         this.stopProgressSimulation(true); // Complete progress on success
-                        this.incrementDownloadCount(); // Track download
+                        this.incrementDownloadCount(); // Track successful download
                     }
 
                 } catch (err) {
                     console.error('Error downloading video:', err);
-                    this.error = err.response?.data?.error || 'Failed to download video. Please try again.';
+                    // Handle rate limit errors (429) specifically
+                    if (err.response?.status === 429) {
+                        this.error = 'Download limit reached (20 per hour per IP address). Please try again after 1 hour. Note: The limit is enforced by your IP address and cannot be bypassed by changing browsers or clearing data.';
+                    } else {
+                        this.error = err.response?.data?.error || 'Failed to download video. Please try again.';
+                    }
                     this.stopProgressSimulation(false); // Stop without completing on error
                 } finally {
                     this.downloadLoading = false;

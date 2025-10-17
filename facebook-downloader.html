@@ -2,15 +2,26 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Facebook Video Downloader - Download FB Videos Free in HD Quality</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='grad' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' style='stop-color:%23667eea;stop-opacity:1' /%3E%3Cstop offset='100%25' style='stop-color:%23764ba2;stop-opacity:1' /%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='100' height='100' rx='20' fill='url(%23grad)'/%3E%3Cpath d='M30 35 L30 65 L65 50 Z' fill='white'/%3E%3Cpath d='M45 55 L70 70 L70 75 L40 60 Z' fill='white' opacity='0.8'/%3E%3C/svg%3E">
+    <title>Facebook Video Downloader - Download FB Reels & Videos HD Free</title>
     <meta name="description" content="Download Facebook videos free in HD quality. Fast FB video downloader. Save videos from Facebook Watch, Reels, and posts. No watermark, 100% free.">
+    <meta name="keywords" content="facebook video downloader, fb downloader, download facebook video, facebook reels downloader, fb video saver, facebook watch downloader, save facebook video">
+
+    <!-- Canonical URL -->
+    <link rel="canonical" href="https://savevideoz.com/facebook-downloader.html">
+
+    <!-- Hreflang Tags -->
+    <link rel="alternate" hreflang="en" href="https://savevideoz.com/facebook-downloader.html">
+    <link rel="alternate" hreflang="x-default" href="https://savevideoz.com/facebook-downloader.html">
 
     <!-- Open Graph Tags -->
-    <meta property="og:title" content="Free Facebook Video Downloader - HD Quality">
+    <meta property="og:title" content="Facebook Video Downloader - Download FB Reels HD Free">
     <meta property="og:description" content="Download Facebook videos in HD quality. Fast, free, and easy to use.">
     <meta property="og:type" content="website">
-    <meta property="og:image" content="/og-facebook.jpg">
+    <meta property="og:url" content="https://savevideoz.com/facebook-downloader.html">
+    <meta property="og:site_name" content="savevideoz.com">
+    <meta property="og:image" content="https://savevideoz.com/og-facebook.jpg">
+    <meta property="og:image:alt" content="Facebook Video Downloader">
 
     <!-- JSON-LD Structured Data -->
     <script type="application/ld+json">
@@ -29,12 +40,17 @@
     }
     </script>
 
+    <!-- Resource Hints for Performance -->
+    <link rel="preconnect" href="https://unpkg.com">
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com">
+    <link rel="dns-prefetch" href="https://analytics.savevideoz.com">
+
     <!-- Ackee Analytics -->
-    <script async src="https://analytics.savevideos.pk/tracker.js" data-ackee-server="https://analytics.savevideos.pk" data-ackee-domain-id="56f46185-e6d5-4dff-a3ad-12271efea769"></script>
+    <script async src="https://analytics.savevideoz.com/tracker.js" data-ackee-server="https://analytics.savevideoz.com" data-ackee-domain-id="e1971da5-ddda-471f-a09b-7ea87d503408"></script>
 
     <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
     <script src="https://unpkg.com/axios/dist/axios.min.js"></script>
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet" media="print" onload="this.media='all'">
     <style>
         * {
             margin: 0;
@@ -59,14 +75,84 @@
         }
 
         .nav-container {
+            width: 100%;
             max-width: 100%;
-            margin: 0 auto;
             padding: 0 2rem;
             display: flex;
-            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .nav-brand {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: #667eea;
+            text-decoration: none;
+            white-space: nowrap;
+        }
+
+
+
+        .mobile-menu-toggle {
+            display: none;
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 0.75rem 1.5rem;
+            border-radius: 8px;
+            font-size: 1rem;
+            cursor: pointer;
+            align-items: center;
+            gap: 0.5rem;
+            font-weight: 500;
+            position: absolute;
+            right: 1rem;
+        }
+
+        .nav-links {
+            display: flex;
             gap: 2rem;
             align-items: center;
-            justify-content: center;
+            flex-wrap: wrap;
+            flex: 1;
+            justify-content: flex-end;
+            max-width: 100%;
+        }
+
+        .nav-link {
+            padding: 0.5rem 0;
+            color: #333;
+            text-decoration: none;
+            transition: all 0.2s ease;
+            font-weight: 500;
+            font-size: 0.95rem;
+            white-space: nowrap;
+            position: relative;
+        }
+
+        .nav-link::after {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 0;
+            height: 2px;
+            background: #667eea;
+            transition: width 0.3s ease;
+        }
+
+        .nav-link:hover::after,
+        .nav-link.active::after {
+            width: 100%;
+        }
+
+        .nav-link:hover {
+            color: #667eea;
+        }
+
+        .nav-link.active {
+            color: #667eea;
+            font-weight: 600;
         }
 
         .mobile-menu-toggle {
@@ -85,13 +171,11 @@
 
         .nav-links {
             display: flex;
-            flex-wrap: wrap;
             gap: 2rem;
             align-items: center;
-            justify-content: center;
         }
 
-        .nav-link {
+        nav-link {
             padding: 0.5rem 0;
             color: #333;
             text-decoration: none;
@@ -99,17 +183,31 @@
             font-weight: 500;
             font-size: 0.95rem;
             white-space: nowrap;
-            border-bottom: 2px solid transparent;
+            position: relative;
+        }
+
+        .nav-link::after {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 0;
+            height: 2px;
+            background: #667eea;
+            transition: width 0.3s ease;
+        }
+
+        .nav-link:hover::after,
+        .nav-link.active::after {
+            width: 100%;
         }
 
         .nav-link:hover {
             color: #667eea;
-            border-bottom-color: #667eea;
         }
 
         .nav-link.active {
             color: #667eea;
-            border-bottom-color: #667eea;
             font-weight: 600;
         }
 
@@ -384,17 +482,18 @@
             gap: 0.75rem;
         }
 
-        .limit-content i {
-            color: #667eea;
-            font-size: 1.2rem;
-            margin-right: 0.5rem;
-        }
-
         .limit-text {
             display: flex;
             align-items: center;
             color: #495057;
             font-size: 0.95rem;
+            gap: 0.5rem;
+        }
+
+        .limit-text i {
+            color: #667eea;
+            font-size: 1.2rem;
+            flex-shrink: 0;
         }
 
         .limit-text strong {
@@ -476,8 +575,60 @@
             color: #666;
         }
 
-        @media (max-width: 768px) {
-            .title {
+        @media (max-width: 1180px) {
+            .nav-container {
+                padding: 0 1rem;
+                justify-content: space-between;
+            }
+
+            .nav-brand {
+                font-size: 1.1rem;
+            }
+
+            .mobile-menu-toggle {
+                display: flex;
+            }
+
+            .nav-links {
+                display: none;
+                position: fixed;
+                top: 60px;
+                right: 0;
+                background: white;
+                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+                border-radius: 8px;
+                padding: 1rem;
+                margin-top: 0.5rem;
+                margin-right: 1rem;
+                min-width: 200px;
+                flex-direction: column;
+                gap: 0.5rem;
+                z-index: 1000;
+            }
+
+            .nav-links.active {
+                display: flex;
+            }
+
+            .nav-link {
+                padding: 0.75rem 1rem;
+                font-size: 0.95rem;
+                text-align: right;
+                border-radius: 6px;
+            }
+
+            .nav-link:hover {
+                background: #f8f9fa;
+            }
+
+            .nav-link::after {
+                display: none;
+            }
+
+
+
+
+.title {
                 font-size: 2rem;
             }
 
@@ -494,6 +645,7 @@
 <body>
         <nav>
         <div class="nav-container">
+            <a href="/index.html" class="nav-brand">SaveVideoz</a>
             <button class="mobile-menu-toggle" onclick="toggleMobileMenu()">
                 <i class="fas fa-bars"></i>
                 <span>Menu</span>
@@ -592,20 +744,23 @@
                     </span>
                 </button>
             
-                <div v-if="downloadsRemaining !== null" class="download-limit-info">
+                <div class="download-limit-info">
                     <div class="limit-content">
-                        <i class="fas fa-clock"></i>
-                        <span class="limit-text">
-                            <strong>{{ downloadsRemaining }}</strong> downloads remaining this hour
-                        </span>
-                        <div class="limit-progress-bar">
-                            <div class="limit-progress-fill" :style="{ width: (downloadsRemaining / maxDownloadsPerHour * 100) + '%' }"></div>
+                        <div class="limit-text">
+                            <i class="fas fa-shield-alt"></i> <strong>Download Limit:</strong> {{ downloadsRemaining !== null ? downloadsRemaining : maxDownloadsPerHour }} / {{ maxDownloadsPerHour }} downloads remaining
                         </div>
                     </div>
                 </div></div>
 
             <div class="content-section">
-                <h1>Download Facebook Videos Free Online in HD Quality</h1>
+                <h2>Quick Answer: How to Download Facebook Videos</h2>
+                <ol>
+                    <li>Copy the Facebook video or Reel link</li>
+                    <li>Paste it in the box above</li>
+                    <li>Click "Download" - Free HD quality</li>
+                </ol>
+
+                <h1>Facebook Video Downloader - Download FB Reels & Videos Free HD</h1>
 
                 <p>Need to download Facebook videos? Our free Facebook video downloader lets you save videos from Facebook Watch, Facebook Reels, and regular posts in HD quality. No registration needed, no software installation, and completely free to use. Simply paste the video URL and download in seconds.</p>
 
