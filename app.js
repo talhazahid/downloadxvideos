@@ -17,6 +17,18 @@ const createVideoDownloaderApp = (platformFilter = null) => {
                 progressInterval: null, // Track progress simulation
                 maxDownloadsPerHour: 20, // Server-enforced limit (by IP address)
                 downloadsRemaining: null, // Track remaining downloads
+                processingMessage: '', // Current processing message
+                processingMessages: [
+                    'Hold on tight, we\'re almost there...',
+                    'Processing your video with care...',
+                    'Adding the final touches...',
+                    'Just a few more seconds...',
+                    'Quality matters, please wait...',
+                    'Almost ready for download...',
+                    'Wrapping things up nicely...'
+                ],
+                messageIndex: 0,
+                messageInterval: null,
                 supportedPlatforms: [
                     'youtube.com', 'youtu.be',
                     'instagram.com',
@@ -226,6 +238,8 @@ const createVideoDownloaderApp = (platformFilter = null) => {
             startProgressSimulation() {
                 // Reset and start progress simulation
                 this.downloadProgress = 0;
+                this.messageIndex = 0;
+                this.processingMessage = '';
 
                 // Simulate progress with realistic conversion feel
                 this.progressInterval = setInterval(() => {
@@ -233,6 +247,18 @@ const createVideoDownloaderApp = (platformFilter = null) => {
                         // Progress slows down as it approaches 90%
                         const increment = Math.random() * (10 - this.downloadProgress / 10);
                         this.downloadProgress = Math.min(90, this.downloadProgress + increment);
+                    } else {
+                        // At 90%, keep it at 90 and show rotating messages
+                        this.downloadProgress = 90;
+
+                        // Start rotating messages if not already started
+                        if (!this.messageInterval) {
+                            this.processingMessage = this.processingMessages[0];
+                            this.messageInterval = setInterval(() => {
+                                this.messageIndex = (this.messageIndex + 1) % this.processingMessages.length;
+                                this.processingMessage = this.processingMessages[this.messageIndex];
+                            }, 3000); // Rotate every 3 seconds
+                        }
                     }
                 }, 200);
             },
@@ -242,6 +268,13 @@ const createVideoDownloaderApp = (platformFilter = null) => {
                     clearInterval(this.progressInterval);
                     this.progressInterval = null;
                 }
+
+                if (this.messageInterval) {
+                    clearInterval(this.messageInterval);
+                    this.messageInterval = null;
+                }
+
+                this.processingMessage = '';
 
                 if (complete) {
                     // Complete the progress bar
@@ -262,9 +295,8 @@ const createVideoDownloaderApp = (platformFilter = null) => {
                 this.startProgressSimulation();
 
                 try {
-                    // Server-side download with watermarking
-                    // Pass direct_url to server if available
-                    console.log('Using server-side download with watermarking...');
+                    // Server-side download (no watermark for speed)
+                    console.log('Using server-side download...');
                     const payload = {
                         url: this.videoUrl,
                         format_id: this.selectedFormat.format_id,
@@ -281,14 +313,21 @@ const createVideoDownloaderApp = (platformFilter = null) => {
                     });
 
                     if (response.data.success) {
+                        // Force progress to 95% before attempting download
+                        this.downloadProgress = 95;
+
                         const link = document.createElement('a');
                         link.href = response.data.downloadUrl;
                         link.download = response.data.filename;
                         document.body.appendChild(link);
                         link.click();
                         document.body.removeChild(link);
-                        this.stopProgressSimulation(true); // Complete progress on success
-                        this.incrementDownloadCount(); // Track successful download
+
+                        // Wait a moment then complete progress
+                        setTimeout(() => {
+                            this.stopProgressSimulation(true); // Complete progress on success
+                            this.incrementDownloadCount(); // Track successful download
+                        }, 500);
                     }
 
                 } catch (err) {
