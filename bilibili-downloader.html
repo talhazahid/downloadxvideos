@@ -155,6 +155,150 @@
             color: #667eea;
             font-weight: 600;
         }
+        .dropdown {
+            position: relative;
+            display: inline-block;
+        }
+
+        .dropdown-toggle {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.5rem 0;
+            color: #333;
+            text-decoration: none;
+            transition: all 0.2s ease;
+            font-weight: 500;
+            font-size: 0.95rem;
+            cursor: pointer;
+            background: none;
+            border: none;
+            position: relative;
+            margin-left: 0.5rem;
+        }
+
+        .dropdown-toggle::after {
+            content: '▼';
+            font-size: 0.6rem;
+            transition: transform 0.3s ease;
+            display: inline-block;
+            margin-left: 0.2rem;
+        }
+
+        .dropdown-toggle:hover {
+            color: #667eea;
+        }
+
+        .dropdown-toggle.active::after {
+            transform: rotate(180deg);
+        }
+
+        .dropdown-menu {
+            display: none;
+            position: absolute;
+            background: white;
+            min-width: 200px;
+            box-shadow: 0 8px 16px rgba(0, 0, 0, 0.1);
+            border-radius: 8px;
+            z-index: 1001;
+            top: 100%;
+            right: 0;
+            margin-top: 0.5rem;
+            padding: 0.5rem 0;
+            border: 1px solid #e1e5e9;
+        }
+
+        .dropdown-menu.active {
+            display: block;
+        }
+
+        .dropdown-menu a {
+            display: block;
+            padding: 0.75rem 1.5rem;
+            color: #333;
+            text-decoration: none;
+            transition: all 0.2s ease;
+            font-size: 0.95rem;
+            white-space: nowrap;
+        }
+
+        .dropdown-menu a:hover {
+            background: #f8f9fa;
+            color: #667eea;
+            padding-left: 1.75rem;
+        }
+        .dropdown {
+            position: relative;
+            display: inline-block;
+        }
+
+        .dropdown-toggle {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.5rem 0;
+            color: #333;
+            text-decoration: none;
+            transition: all 0.2s ease;
+            font-weight: 500;
+            font-size: 0.95rem;
+            cursor: pointer;
+            background: none;
+            border: none;
+            position: relative;
+            margin-left: 0.5rem;
+        }
+
+        .dropdown-toggle::after {
+            content: '▼';
+            font-size: 0.6rem;
+            transition: transform 0.3s ease;
+            display: inline-block;
+            margin-left: 0.2rem;
+        }
+
+        .dropdown-toggle:hover {
+            color: #667eea;
+        }
+
+        .dropdown-toggle.active::after {
+            transform: rotate(180deg);
+        }
+
+        .dropdown-menu {
+            display: none;
+            position: absolute;
+            background: white;
+            min-width: 200px;
+            box-shadow: 0 8px 16px rgba(0, 0, 0, 0.1);
+            border-radius: 8px;
+            z-index: 1001;
+            top: 100%;
+            right: 0;
+            margin-top: 0.5rem;
+            padding: 0.5rem 0;
+            border: 1px solid #e1e5e9;
+        }
+
+        .dropdown-menu.active {
+            display: block;
+        }
+
+        .dropdown-menu a {
+            display: block;
+            padding: 0.75rem 1.5rem;
+            color: #333;
+            text-decoration: none;
+            transition: all 0.2s ease;
+            font-size: 0.95rem;
+            white-space: nowrap;
+        }
+
+        .dropdown-menu a:hover {
+            background: #f8f9fa;
+            color: #667eea;
+            padding-left: 1.75rem;
+        }
 
         .dropdown {
             position: relative;
@@ -638,6 +782,102 @@
             .nav-link::after {
                 display: none;
             }
+            /* Mobile menu: show all items without dropdown */
+            .dropdown {
+                width: 100%;
+            }
+
+            .dropdown-toggle {
+                display: block;
+                margin-left: 0;
+                padding: 0.75rem 1rem;
+                width: 100%;
+                text-align: right;
+                border-radius: 6px;
+            }
+
+            .dropdown-toggle::after {
+                display: none;
+            }
+
+            .dropdown-menu {
+                display: block !important;
+                position: static !important;
+                background: transparent !important;
+                box-shadow: none !important;
+                border: none !important;
+                padding: 0 !important;
+                margin-top: 0 !important;
+                min-width: auto !important;
+            }
+
+            .dropdown-menu.active {
+                display: block !important;
+            }
+
+            .dropdown-menu a {
+                display: block;
+                padding: 0.75rem 1rem;
+                margin-left: 0.5rem;
+                border-radius: 6px;
+                text-align: right;
+                color: #333;
+                font-size: 0.9rem;
+                background: transparent;
+            }
+
+            .dropdown-menu a:hover {
+                background: #f8f9fa;
+                padding-left: 1rem;
+            }
+            /* Mobile menu: show all items without dropdown */
+            .dropdown {
+                width: 100%;
+            }
+
+            .dropdown-toggle {
+                display: block;
+                margin-left: 0;
+                padding: 0.75rem 1rem;
+                width: 100%;
+                text-align: right;
+                border-radius: 6px;
+            }
+
+            .dropdown-toggle::after {
+                display: none;
+            }
+
+            .dropdown-menu {
+                display: block !important;
+                position: static !important;
+                background: transparent !important;
+                box-shadow: none !important;
+                border: none !important;
+                padding: 0 !important;
+                margin-top: 0 !important;
+                min-width: auto !important;
+            }
+
+            .dropdown-menu.active {
+                display: block !important;
+            }
+
+            .dropdown-menu a {
+                display: block;
+                padding: 0.75rem 1rem;
+                margin-left: 0.5rem;
+                border-radius: 6px;
+                text-align: right;
+                color: #333;
+                font-size: 0.9rem;
+                background: transparent;
+            }
+
+            .dropdown-menu a:hover {
+                background: #f8f9fa;
+                padding-left: 1rem;
+            }
 
             .video-info {
                 flex-direction: column;
@@ -662,7 +902,7 @@
     </style>
 </head>
 <body>
-    <nav>
+            <nav>
         <div class="nav-container">
             <a href="/index.html" class="nav-brand">SaveVideoz</a>
             <button class="mobile-menu-toggle" onclick="toggleMobileMenu()">
@@ -678,10 +918,9 @@
                 <a href="/linkedin-downloader.html" class="nav-link">LinkedIn</a>
                 <a href="/youtube-downloader.html" class="nav-link">YouTube</a>
                 <div class="dropdown">
-                    <button class="dropdown-toggle nav-link" id="moreDropdown" onclick="toggleDropdown(event)">More</button>
+                    <button class="dropdown-toggle nav-link active" id="moreDropdown" onclick="toggleDropdown(event)">More</button>
                     <div class="dropdown-menu" id="dropdownMenu">
                         <a href="/bilibili-downloader.html">Bilibili (哔哩哔哩)</a>
-                        <a href="/iqiyi-downloader.html">iQIYI (爱奇艺)</a>
                         <a href="/douyin-downloader.html">Douyin (抖音)</a>
                         <a href="/kuaishou-downloader.html">Kuaishou (快手)</a>
                         <a href="/dailymotion-downloader.html">Dailymotion</a>
@@ -701,25 +940,39 @@
 
         function toggleDropdown(event) {
             event.stopPropagation();
-            const dropdown = event.target;
-            const menu = document.getElementById('dropdownMenu');
-            dropdown.classList.toggle('active');
-            menu.classList.toggle('active');
+            // Only toggle dropdown on desktop
+            if (window.innerWidth > 1180) {
+                const dropdown = event.target;
+                const menu = document.getElementById('dropdownMenu');
+                dropdown.classList.toggle('active');
+                menu.classList.toggle('active');
+            }
         }
 
+        // Close dropdown when clicking outside
         document.addEventListener('click', function(event) {
-            const dropdown = document.getElementById('moreDropdown');
-            const menu = document.getElementById('dropdownMenu');
-            if (!event.target.closest('.dropdown')) {
-                dropdown.classList.remove('active');
-                menu.classList.remove('active');
+            if (window.innerWidth > 1180) {
+                const dropdown = document.getElementById('moreDropdown');
+                const menu = document.getElementById('dropdownMenu');
+                if (!event.target.closest('.dropdown')) {
+                    dropdown.classList.remove('active');
+                    menu.classList.remove('active');
+                }
             }
         });
 
+        // Close dropdown when clicking a link
         document.querySelectorAll('.dropdown-menu a').forEach(link => {
             link.addEventListener('click', function() {
-                document.getElementById('moreDropdown').classList.remove('active');
-                document.getElementById('dropdownMenu').classList.remove('active');
+                if (window.innerWidth > 1180) {
+                    document.getElementById('moreDropdown').classList.remove('active');
+                    document.getElementById('dropdownMenu').classList.remove('active');
+                }
+                // Close mobile menu on link click
+                const navLinks = document.getElementById('navLinks');
+                if (navLinks.classList.contains('active')) {
+                    navLinks.classList.remove('active');
+                }
             });
         });
     </script>

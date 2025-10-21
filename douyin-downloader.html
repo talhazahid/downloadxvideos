@@ -16,16 +16,25 @@
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); min-height: 100vh; }
-        nav { background: white; padding: 1rem 0; position: sticky; top: 0; z-index: 100; }
-        .nav-container { max-width: 1200px; margin: 0 auto; padding: 0 2rem; display: flex; justify-content: space-between; align-items: center; }
-        .nav-brand { font-size: 1.25rem; font-weight: 700; color: #667eea; text-decoration: none; }
-        .nav-links { display: flex; gap: 2rem; }
-        .nav-link { color: #333; text-decoration: none; font-weight: 500; }
-        .dropdown { position: relative; }
-        .dropdown-toggle { background: none; border: none; color: #333; font-weight: 500; cursor: pointer; }
-        .dropdown-menu { display: none; position: absolute; background: white; min-width: 200px; box-shadow: 0 8px 16px rgba(0,0,0,0.1); border-radius: 8px; }
+        nav { background: white; padding: 1rem 0; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08); position: sticky; top: 0; z-index: 100; }
+        .nav-container { width: 100%; max-width: 100%; padding: 0 2rem; display: flex; align-items: center; justify-content: space-between; }
+        .nav-brand { font-size: 1.25rem; font-weight: 700; color: #667eea; text-decoration: none; white-space: nowrap; }
+        .mobile-menu-toggle { display: none; background: #667eea; color: white; border: none; padding: 0.75rem 1.5rem; border-radius: 8px; font-size: 1rem; cursor: pointer; align-items: center; gap: 0.5rem; font-weight: 500; }
+        .nav-links { display: flex; gap: 2rem; align-items: center; flex-wrap: wrap; flex: 1; justify-content: flex-end; max-width: 100%; }
+        .nav-link { padding: 0.5rem 0; color: #333; text-decoration: none; transition: all 0.2s ease; font-weight: 500; font-size: 0.95rem; white-space: nowrap; position: relative; }
+        .nav-link::after { content: ''; position: absolute; bottom: 0; left: 0; width: 0; height: 2px; background: #667eea; transition: width 0.3s ease; }
+        .nav-link:hover::after, .nav-link.active::after { width: 100%; }
+        .nav-link:hover { color: #667eea; }
+        .nav-link.active { color: #667eea; font-weight: 600; }
+        .dropdown { position: relative; display: inline-block; }
+        .dropdown-toggle { display: flex; align-items: center; gap: 0.4rem; padding: 0.5rem 0; color: #333; text-decoration: none; transition: all 0.2s ease; font-weight: 500; font-size: 0.95rem; cursor: pointer; background: none; border: none; position: relative; margin-left: 0.5rem; }
+        .dropdown-toggle::after { content: '▼'; font-size: 0.6rem; transition: transform 0.3s ease; display: inline-block; margin-left: 0.2rem; }
+        .dropdown-toggle:hover { color: #667eea; }
+        .dropdown-toggle.active::after { transform: rotate(180deg); }
+        .dropdown-menu { display: none; position: absolute; background: white; min-width: 200px; box-shadow: 0 8px 16px rgba(0, 0, 0, 0.1); border-radius: 8px; z-index: 1001; top: 100%; right: 0; margin-top: 0.5rem; padding: 0.5rem 0; border: 1px solid #e1e5e9; }
         .dropdown-menu.active { display: block; }
-        .dropdown-menu a { display: block; padding: 0.75rem 1.5rem; color: #333; text-decoration: none; }
+        .dropdown-menu a { display: block; padding: 0.75rem 1.5rem; color: #333; text-decoration: none; transition: all 0.2s ease; font-size: 0.95rem; white-space: nowrap; }
+        .dropdown-menu a:hover { background: #f8f9fa; color: #667eea; padding-left: 1.75rem; }
         .container { max-width: 820px; margin: 0 auto; padding: 2rem; }
         .header { text-align: center; margin-bottom: 2rem; }
         .title { font-size: 3rem; font-weight: 700; color: white; margin-bottom: 1rem; }
@@ -45,33 +54,100 @@
         .content-section h2 { color: #667eea; margin-top: 2rem; margin-bottom: 1rem; }
         .content-section p { margin-bottom: 1rem; color: #555; }
         .content-section ul { margin: 1rem 0 1rem 2rem; }
-        @media (max-width: 1180px) { .nav-links { display: none; } }
+        @media (max-width: 1180px) {
+            .nav-container { padding: 0 1rem; justify-content: space-between; }
+            .nav-brand { font-size: 1.1rem; }
+            .mobile-menu-toggle { display: flex; }
+            .nav-links { display: none; position: fixed; top: 60px; right: 0; background: white; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15); border-radius: 8px; padding: 1rem; margin-top: 0.5rem; margin-right: 1rem; min-width: 200px; flex-direction: column; gap: 0.5rem; z-index: 1000; }
+            .nav-links.active { display: flex; }
+            .nav-link { padding: 0.75rem 1rem; font-size: 0.95rem; text-align: right; border-radius: 6px; }
+            .nav-link:hover { background: #f8f9fa; }
+            .nav-link::after { display: none; }
+            .dropdown { width: 100%; }
+            .dropdown-toggle { display: block; margin-left: 0; padding: 0.75rem 1rem; width: 100%; text-align: right; border-radius: 6px; }
+            .dropdown-toggle::after { display: none; }
+            .dropdown-menu { display: block !important; position: static !important; background: transparent !important; box-shadow: none !important; border: none !important; padding: 0 !important; margin-top: 0 !important; min-width: auto !important; }
+            .dropdown-menu.active { display: block !important; }
+            .dropdown-menu a { display: block; padding: 0.75rem 1rem; margin-left: 0.5rem; border-radius: 6px; text-align: right; color: #333; font-size: 0.9rem; background: transparent; }
+            .dropdown-menu a:hover { background: #f8f9fa; padding-left: 1rem; }
+        }
     </style>
 </head>
 <body>
     <nav>
         <div class="nav-container">
             <a href="/index.html" class="nav-brand">SaveVideoz</a>
+            <button class="mobile-menu-toggle" onclick="toggleMobileMenu()">
+                <i class="fas fa-bars"></i>
+                <span>Menu</span>
+            </button>
             <div class="nav-links" id="navLinks">
                 <a href="/index.html" class="nav-link">Home</a>
                 <a href="/facebook-downloader.html" class="nav-link">Facebook</a>
                 <a href="/instagram-downloader.html" class="nav-link">Instagram</a>
                 <a href="/tiktok-downloader.html" class="nav-link">TikTok</a>
+                <a href="/twitter-downloader.html" class="nav-link">Twitter</a>
+                <a href="/linkedin-downloader.html" class="nav-link">LinkedIn</a>
                 <a href="/youtube-downloader.html" class="nav-link">YouTube</a>
                 <div class="dropdown">
-                    <button class="dropdown-toggle" onclick="this.nextElementSibling.classList.toggle('active')">More ▼</button>
-                    <div class="dropdown-menu">
+                    <button class="dropdown-toggle nav-link active" id="moreDropdown" onclick="toggleDropdown(event)">More</button>
+                    <div class="dropdown-menu" id="dropdownMenu">
                         <a href="/bilibili-downloader.html">Bilibili (哔哩哔哩)</a>
-                        <a href="/iqiyi-downloader.html">iQIYI (爱奇艺)</a>
                         <a href="/douyin-downloader.html">Douyin (抖音)</a>
                         <a href="/kuaishou-downloader.html">Kuaishou (快手)</a>
                         <a href="/dailymotion-downloader.html">Dailymotion</a>
                         <a href="/twitch-downloader.html">Twitch</a>
+                        <a href="/reddit-downloader.html">Reddit</a>
                     </div>
                 </div>
             </div>
         </div>
     </nav>
+
+    <script>
+        function toggleMobileMenu() {
+            const navLinks = document.getElementById('navLinks');
+            navLinks.classList.toggle('active');
+        }
+
+        function toggleDropdown(event) {
+            event.stopPropagation();
+            // Only toggle dropdown on desktop
+            if (window.innerWidth > 1180) {
+                const dropdown = event.target;
+                const menu = document.getElementById('dropdownMenu');
+                dropdown.classList.toggle('active');
+                menu.classList.toggle('active');
+            }
+        }
+
+        // Close dropdown when clicking outside
+        document.addEventListener('click', function(event) {
+            if (window.innerWidth > 1180) {
+                const dropdown = document.getElementById('moreDropdown');
+                const menu = document.getElementById('dropdownMenu');
+                if (!event.target.closest('.dropdown')) {
+                    dropdown.classList.remove('active');
+                    menu.classList.remove('active');
+                }
+            }
+        });
+
+        // Close dropdown when clicking a link
+        document.querySelectorAll('.dropdown-menu a').forEach(link => {
+            link.addEventListener('click', function() {
+                if (window.innerWidth > 1180) {
+                    document.getElementById('moreDropdown').classList.remove('active');
+                    document.getElementById('dropdownMenu').classList.remove('active');
+                }
+                // Close mobile menu on link click
+                const navLinks = document.getElementById('navLinks');
+                if (navLinks.classList.contains('active')) {
+                    navLinks.classList.remove('active');
+                }
+            });
+        });
+    </script>
     <div id="app">
         <div class="container">
             <div class="header">

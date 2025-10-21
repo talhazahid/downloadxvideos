@@ -258,7 +258,7 @@
         .dropdown-toggle {
             display: flex;
             align-items: center;
-            gap: 0.3rem;
+            gap: 0.4rem;
             padding: 0.5rem 0;
             color: #333;
             text-decoration: none;
@@ -269,12 +269,15 @@
             background: none;
             border: none;
             position: relative;
+            margin-left: 0.5rem;
         }
 
         .dropdown-toggle::after {
             content: '▼';
-            font-size: 0.65rem;
+            font-size: 0.6rem;
             transition: transform 0.3s ease;
+            display: inline-block;
+            margin-left: 0.2rem;
         }
 
         .dropdown-toggle:hover {
@@ -844,6 +847,55 @@
                 display: none;
             }
 
+            /* Mobile menu: show all items without dropdown */
+            .dropdown {
+                width: 100%;
+            }
+
+            .dropdown-toggle {
+                display: block;
+                margin-left: 0;
+                padding: 0.75rem 1rem;
+                width: 100%;
+                text-align: right;
+                border-radius: 6px;
+            }
+
+            .dropdown-toggle::after {
+                display: none;
+            }
+
+            .dropdown-menu {
+                display: block !important;
+                position: static !important;
+                background: transparent !important;
+                box-shadow: none !important;
+                border: none !important;
+                padding: 0 !important;
+                margin-top: 0 !important;
+                min-width: auto !important;
+            }
+
+            .dropdown-menu.active {
+                display: block !important;
+            }
+
+            .dropdown-menu a {
+                display: block;
+                padding: 0.75rem 1rem;
+                margin-left: 0.5rem;
+                border-radius: 6px;
+                text-align: right;
+                color: #333;
+                font-size: 0.9rem;
+                background: transparent;
+            }
+
+            .dropdown-menu a:hover {
+                background: #f8f9fa;
+                padding-left: 1rem;
+            }
+
             .url-input {
                 font-size: 16px; /* Prevents zoom on iOS */
                 padding: 0.875rem 5.5rem 0.875rem 0.875rem;
@@ -985,27 +1037,39 @@
 
         function toggleDropdown(event) {
             event.stopPropagation();
-            const dropdown = event.target;
-            const menu = document.getElementById('dropdownMenu');
-            dropdown.classList.toggle('active');
-            menu.classList.toggle('active');
+            // Only toggle dropdown on desktop
+            if (window.innerWidth > 1180) {
+                const dropdown = event.target;
+                const menu = document.getElementById('dropdownMenu');
+                dropdown.classList.toggle('active');
+                menu.classList.toggle('active');
+            }
         }
 
         // Close dropdown when clicking outside
         document.addEventListener('click', function(event) {
-            const dropdown = document.getElementById('moreDropdown');
-            const menu = document.getElementById('dropdownMenu');
-            if (!event.target.closest('.dropdown')) {
-                dropdown.classList.remove('active');
-                menu.classList.remove('active');
+            if (window.innerWidth > 1180) {
+                const dropdown = document.getElementById('moreDropdown');
+                const menu = document.getElementById('dropdownMenu');
+                if (!event.target.closest('.dropdown')) {
+                    dropdown.classList.remove('active');
+                    menu.classList.remove('active');
+                }
             }
         });
 
         // Close dropdown when clicking a link
         document.querySelectorAll('.dropdown-menu a').forEach(link => {
             link.addEventListener('click', function() {
-                document.getElementById('moreDropdown').classList.remove('active');
-                document.getElementById('dropdownMenu').classList.remove('active');
+                if (window.innerWidth > 1180) {
+                    document.getElementById('moreDropdown').classList.remove('active');
+                    document.getElementById('dropdownMenu').classList.remove('active');
+                }
+                // Close mobile menu on link click
+                const navLinks = document.getElementById('navLinks');
+                if (navLinks.classList.contains('active')) {
+                    navLinks.classList.remove('active');
+                }
             });
         });
     </script>
