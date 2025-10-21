@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="google-adsense-account" content="ca-pub-1039785764922996">
+    <title>Douyin Video Downloader - Download 抖音 Videos Free No Watermark</title>
+    <meta name="description" content="Download Douyin (抖音) videos without watermark in HD quality. Fast TikTok Chinese version downloader, free and easy. Download Douyin videos online.">
+    <meta name="keywords" content="douyin downloader, 抖音 downloader, douyin video downloader, chinese tiktok downloader, tiktok china">
+    <link rel="canonical" href="https://savevideoz.com/douyin-downloader.html">
+    <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Douyin Downloader", "url": "https://savevideoz.com/douyin-downloader.html", "description": "Free Douyin/抖音 video downloader", "applicationCategory": "MultimediaApplication", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
+    <link rel="preconnect" href="https://unpkg.com" crossorigin>
+    <script defer src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script defer src="https://unpkg.com/axios/dist/axios.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet" media="print" onload="this.media='all';">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); min-height: 100vh; }
+        nav { background: white; padding: 1rem 0; position: sticky; top: 0; z-index: 100; }
+        .nav-container { max-width: 1200px; margin: 0 auto; padding: 0 2rem; display: flex; justify-content: space-between; align-items: center; }
+        .nav-brand { font-size: 1.25rem; font-weight: 700; color: #667eea; text-decoration: none; }
+        .nav-links { display: flex; gap: 2rem; }
+        .nav-link { color: #333; text-decoration: none; font-weight: 500; }
+        .dropdown { position: relative; }
+        .dropdown-toggle { background: none; border: none; color: #333; font-weight: 500; cursor: pointer; }
+        .dropdown-menu { display: none; position: absolute; background: white; min-width: 200px; box-shadow: 0 8px 16px rgba(0,0,0,0.1); border-radius: 8px; }
+        .dropdown-menu.active { display: block; }
+        .dropdown-menu a { display: block; padding: 0.75rem 1.5rem; color: #333; text-decoration: none; }
+        .container { max-width: 820px; margin: 0 auto; padding: 2rem; }
+        .header { text-align: center; margin-bottom: 2rem; }
+        .title { font-size: 3rem; font-weight: 700; color: white; margin-bottom: 1rem; }
+        .subtitle { font-size: 1.2rem; color: rgba(255,255,255,0.9); }
+        .download-form { background: white; padding: 2rem; border-radius: 16px; margin-bottom: 2rem; }
+        .url-input { width: 100%; padding: 1rem; border: 2px solid #e1e5e9; border-radius: 12px; font-size: 1rem; }
+        .url-input:focus { border-color: #667eea; outline: none; }
+        .download-btn { width: 100%; padding: 1rem; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border: none; border-radius: 12px; font-weight: 600; cursor: pointer; margin-top: 1rem; }
+        .video-preview { background: white; padding: 2rem; border-radius: 16px; margin-top: 2rem; }
+        .video-thumbnail { width: 200px; height: 120px; border-radius: 8px; object-fit: cover; margin-bottom: 1rem; }
+        .download-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; margin: 2rem 0; }
+        .quality-option { padding: 1rem; border: 2px solid #e1e5e9; border-radius: 8px; cursor: pointer; text-align: center; }
+        .quality-option.selected { border-color: #667eea; background: #667eea; color: white; }
+        .final-download-btn { width: 100%; padding: 1rem; background: #27ae60; color: white; border: none; border-radius: 12px; cursor: pointer; margin-top: 1rem; }
+        .content-section { background: white; padding: 3rem 0; margin-top: 3rem; }
+        .content-section-inner { max-width: 820px; margin: 0 auto; padding: 0 2rem; line-height: 1.7; }
+        .content-section h2 { color: #667eea; margin-top: 2rem; margin-bottom: 1rem; }
+        .content-section p { margin-bottom: 1rem; color: #555; }
+        .content-section ul { margin: 1rem 0 1rem 2rem; }
+        @media (max-width: 1180px) { .nav-links { display: none; } }
+    </style>
+</head>
+<body>
+    <nav>
+        <div class="nav-container">
+            <a href="/index.html" class="nav-brand">SaveVideoz</a>
+            <div class="nav-links" id="navLinks">
+                <a href="/index.html" class="nav-link">Home</a>
+                <a href="/facebook-downloader.html" class="nav-link">Facebook</a>
+                <a href="/instagram-downloader.html" class="nav-link">Instagram</a>
+                <a href="/tiktok-downloader.html" class="nav-link">TikTok</a>
+                <a href="/youtube-downloader.html" class="nav-link">YouTube</a>
+                <div class="dropdown">
+                    <button class="dropdown-toggle" onclick="this.nextElementSibling.classList.toggle('active')">More ▼</button>
+                    <div class="dropdown-menu">
+                        <a href="/bilibili-downloader.html">Bilibili (哔哩哔哩)</a>
+                        <a href="/iqiyi-downloader.html">iQIYI (爱奇艺)</a>
+                        <a href="/douyin-downloader.html">Douyin (抖音)</a>
+                        <a href="/kuaishou-downloader.html">Kuaishou (快手)</a>
+                        <a href="/dailymotion-downloader.html">Dailymotion</a>
+                        <a href="/twitch-downloader.html">Twitch</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </nav>
+    <div id="app">
+        <div class="container">
+            <div class="header">
+                <h1 class="title">Douyin Downloader (抖音)</h1>
+                <p class="subtitle">Download Douyin videos without watermark - Free HD Download</p>
+            </div>
+            <div class="download-form">
+                <input type="url" v-model="videoUrl" placeholder="Paste Douyin (抖音) video URL here..." class="url-input" @keyup.enter="fetchVideo">
+                <button @click="fetchVideo" class="download-btn">Fetch Video</button>
+            </div>
+            <div v-if="videoData" class="video-preview">
+                <img :src="videoData.thumbnail" alt="Thumbnail" class="video-thumbnail">
+                <h3>{{ videoData.title }}</h3>
+                <div class="download-options">
+                    <div v-for="option in videoData.formats" :key="option.quality" @click="selectedFormat = option" :class="['quality-option', { selected: selectedFormat?.quality === option.quality }]">
+                        {{ option.quality }}
+                    </div>
+                </div>
+                <button @click="downloadVideo" class="final-download-btn">Download</button>
+            </div>
+        </div>
+        <div class="content-section">
+            <div class="content-section-inner">
+                <h2>Download Douyin Videos - 抖音 Downloader</h2>
+                <p>The best <strong>Douyin (抖音) downloader</strong> for downloading videos without watermark. Download from China's most popular short-video platform in HD quality, completely free.</p>
+                <h2>Features</h2>
+                <ul>
+                    <li>Download Douyin videos without watermark</li>
+                    <li>HD video quality downloads</li>
+                    <li>Fast and secure</li>
+                    <li>No registration required</li>
+                    <li>Works on all devices</li>
+                    <li>100% Free</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+    <script defer src="client-extractors.js"></script>
+    <script defer src="app.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            if (typeof createVideoDownloaderApp !== 'undefined') {
+                createVideoDownloaderApp('douyin.com').mount('#app');
+            }
+        });
+    </script>
+</body>
+</html>

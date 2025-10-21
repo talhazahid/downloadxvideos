@@ -38,7 +38,55 @@
     </url>
     <url>
         <loc>https://savevideoz.com/linkedin-downloader.html</loc>
-        <lastmod>2025-10-16</lastmod>
+        <lastmod>2025-10-21</lastmod>
+        <changefreq>weekly</changefreq>
+        <priority>0.9</priority>
+    </url>
+    <url>
+        <loc>https://savevideoz.com/youtube-downloader.html</loc>
+        <lastmod>2025-10-21</lastmod>
+        <changefreq>weekly</changefreq>
+        <priority>0.9</priority>
+    </url>
+    <url>
+        <loc>https://savevideoz.com/reddit-downloader.html</loc>
+        <lastmod>2025-10-21</lastmod>
+        <changefreq>weekly</changefreq>
+        <priority>0.9</priority>
+    </url>
+    <url>
+        <loc>https://savevideoz.com/bilibili-downloader.html</loc>
+        <lastmod>2025-10-21</lastmod>
+        <changefreq>weekly</changefreq>
+        <priority>0.9</priority>
+    </url>
+    <url>
+        <loc>https://savevideoz.com/iqiyi-downloader.html</loc>
+        <lastmod>2025-10-21</lastmod>
+        <changefreq>weekly</changefreq>
+        <priority>0.9</priority>
+    </url>
+    <url>
+        <loc>https://savevideoz.com/douyin-downloader.html</loc>
+        <lastmod>2025-10-21</lastmod>
+        <changefreq>weekly</changefreq>
+        <priority>0.9</priority>
+    </url>
+    <url>
+        <loc>https://savevideoz.com/kuaishou-downloader.html</loc>
+        <lastmod>2025-10-21</lastmod>
+        <changefreq>weekly</changefreq>
+        <priority>0.9</priority>
+    </url>
+    <url>
+        <loc>https://savevideoz.com/dailymotion-downloader.html</loc>
+        <lastmod>2025-10-21</lastmod>
+        <changefreq>weekly</changefreq>
+        <priority>0.9</priority>
+    </url>
+    <url>
+        <loc>https://savevideoz.com/twitch-downloader.html</loc>
+        <lastmod>2025-10-21</lastmod>
         <changefreq>weekly</changefreq>
         <priority>0.9</priority>
     </url>

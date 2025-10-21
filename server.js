@@ -790,6 +790,7 @@ async function downloadThumbnail(thumbnailUrl, videoId) {
 // Helper function to detect platform
 function detectPlatform(url) {
     const hostname = new URL(url).hostname.toLowerCase();
+    // Original platforms
     if (hostname.includes('youtube.com') || hostname.includes('youtu.be')) return 'YouTube';
     if (hostname.includes('instagram.com')) return 'Instagram';
     if (hostname.includes('facebook.com') || hostname.includes('fb.watch')) return 'Facebook';
@@ -797,6 +798,17 @@ function detectPlatform(url) {
     if (hostname.includes('linkedin.com')) return 'LinkedIn';
     if (hostname.includes('reddit.com')) return 'Reddit';
     if (hostname.includes('twitter.com') || hostname.includes('x.com')) return 'Twitter/X';
+
+    // Chinese platforms
+    if (hostname.includes('bilibili.com')) return 'Bilibili';
+    if (hostname.includes('iqiyi.com')) return 'iQIYI';
+    if (hostname.includes('douyin.com') || hostname.includes('dy.com')) return 'Douyin';
+    if (hostname.includes('kuaishou.com') || hostname.includes('ks.com')) return 'Kuaishou';
+
+    // Other platforms
+    if (hostname.includes('dailymotion.com')) return 'Dailymotion';
+    if (hostname.includes('twitch.tv')) return 'Twitch';
+
     return 'Unknown';
 }
 
