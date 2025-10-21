@@ -801,7 +801,6 @@ function detectPlatform(url) {
 
     // Chinese platforms
     if (hostname.includes('bilibili.com')) return 'Bilibili';
-    if (hostname.includes('iqiyi.com')) return 'iQIYI';
     if (hostname.includes('douyin.com') || hostname.includes('dy.com')) return 'Douyin';
     if (hostname.includes('kuaishou.com') || hostname.includes('ks.com')) return 'Kuaishou';
 
