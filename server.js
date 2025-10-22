@@ -559,19 +559,23 @@ async function scrapeDouyinVideo(url) {
             // Try to fetch from Douyin API
             if (videoId) {
                 try {
+                    logger.info(`Attempting Douyin API for videoId: ${videoId}`);
                     const apiUrl = `https://www.douyin.com/aweme/v1/web/feed/?aweme_id=${videoId}`;
                     const apiResponse = await fetch(apiUrl, {
                         headers: {
                             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
                             'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8'
-                        }
+                        },
+                        timeout: 10000
                     });
 
+                    logger.info(`Douyin API response status: ${apiResponse.status}`);
                     if (apiResponse.ok) {
                         const jsonData = await apiResponse.json();
+                        logger.info(`Douyin API data length: ${JSON.stringify(jsonData).length}`);
                         const aweme = jsonData?.aweme_list?.[0];
                         if (aweme && aweme.video && aweme.video.play_addr) {
-                            logger.info('Got Douyin video from API');
+                            logger.info('Got Douyin video from API successfully');
                             return {
                                 title: aweme.desc || 'Douyin Video',
                                 duration: Math.floor((aweme.video?.duration || 0) / 1000),
@@ -588,7 +592,11 @@ async function scrapeDouyinVideo(url) {
                                 extracted_at: new Date().toISOString(),
                                 extraction_method: 'html_scraping'
                             };
+                        } else {
+                            logger.warn(`Douyin API no aweme found: ${jsonData?.aweme_list?.length || 0} items`);
                         }
+                    } else {
+                        logger.warn(`Douyin API returned ${apiResponse.status}`);
                     }
                 } catch (apiError) {
                     logger.warn(`Douyin API call failed: ${apiError.message}`);
@@ -692,6 +700,12 @@ async function scrapeDouyinVideo(url) {
 
     } catch (error) {
         logger.error(`Douyin scraping failed: ${error.message}`);
+
+        // Provide user-friendly error for Douyin authentication issues
+        if (error.message && error.message.includes('Fresh cookies')) {
+            throw new Error('Douyin videos require authentication. This video may be private or region-locked. Please ensure the video is publicly accessible.');
+        }
+
         throw new Error(`Cannot extract Douyin video: ${error.message}`);
     }
 }
