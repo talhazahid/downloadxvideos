@@ -5,6 +5,7 @@ Disallow: /thumbnails/
 Disallow: /node_modules/
 Disallow: /api/
 Disallow: /reddit-downloader.html
+Disallow: /youtube-downloader.html
 
 # Block specific bots
 User-agent: GPTBot

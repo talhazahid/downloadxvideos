@@ -13,6 +13,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="google-adsense-account" content="ca-pub-1039785764922996">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='grad' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' style='stop-color:%23667eea;stop-opacity:1' /%3E%3Cstop offset='100%25' style='stop-color:%23764ba2;stop-opacity:1' /%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='100' height='100' rx='20' fill='url(%23grad)'/%3E%3Cpath d='M30 35 L30 65 L65 50 Z' fill='white'/%3E%3Cpath d='M45 55 L70 70 L70 75 L40 60 Z' fill='white' opacity='0.8'/%3E%3C/svg%3E">
     <title>Bilibili Video Downloader - Download 哔哩哔哩 Videos Free HD 4K</title>
     <meta name="description" content="Download Bilibili videos free in HD and 4K quality. Fast bilibili downloader, no watermark, no registration required. Download 哔哩哔哩 videos online.">
     <meta name="keywords" content="bilibili downloader, download bilibili video, 哔哩哔哩 downloader, bilibili video downloader, chinese video downloader">
@@ -36,12 +37,19 @@
         "url": "https://savevideoz.com/bilibili-downloader.html",
         "description": "Free online Bilibili video downloader supporting HD, 4K, and MP4 format downloads",
         "applicationCategory": "MultimediaApplication",
+        "aggregateRating": {
+            "@type": "AggregateRating",
+            "ratingValue": "5",
+            "ratingCount": "2142",
+            "bestRating": "5",
+            "worstRating": "1"
+        },
         "offers": {
             "@type": "Offer",
             "price": "0",
             "priceCurrency": "USD"
         },
-        "featureList": "HD download, 4K download, MP4 format, No watermark, Fast download"
+        "featureList": "HD download, 4K download, MP4 format, No watermark, Fast download, No registration required"
     }
     </script>
 
@@ -144,7 +152,7 @@
 
         .nav-link:hover::after,
         .nav-link.active::after {
-            width: 100%;
+            width: 0;
         }
 
         .nav-link:hover {
@@ -202,7 +210,7 @@
             border-radius: 8px;
             z-index: 1001;
             top: 100%;
-            right: 0;
+            right: -30px;
             margin-top: 0.5rem;
             padding: 0.5rem 0;
             border: 1px solid #e1e5e9;
@@ -274,7 +282,7 @@
             border-radius: 8px;
             z-index: 1001;
             top: 100%;
-            right: 0;
+            right: -30px;
             margin-top: 0.5rem;
             padding: 0.5rem 0;
             border: 1px solid #e1e5e9;
@@ -325,6 +333,11 @@
             content: '▼';
             font-size: 0.65rem;
             transition: transform 0.3s ease;
+            position: absolute;
+            right: -3px;
+            left: auto;
+            top: 12px;
+            margin: 0;
         }
 
         .dropdown-toggle:hover {
@@ -344,7 +357,7 @@
             border-radius: 8px;
             z-index: 1001;
             top: 100%;
-            right: 0;
+            right: -30px;
             margin-top: 0.5rem;
             padding: 0.5rem 0;
             border: 1px solid #e1e5e9;
@@ -352,6 +365,18 @@
 
         .dropdown-menu.active {
             display: block;
+        }
+
+        .dropdown:hover .dropdown-menu {
+            display: block;
+        }
+
+        .dropdown:hover .dropdown-toggle {
+            color: #667eea;
+        }
+
+        .dropdown:hover .dropdown-toggle::after {
+            transform: rotate(180deg);
         }
 
         .dropdown-menu a {
@@ -752,7 +777,7 @@
                 display: none;
                 position: fixed;
                 top: 60px;
-                right: 0;
+                right: -30px;
                 background: white;
                 box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
                 border-radius: 8px;
@@ -918,14 +943,7 @@
                 <a href="/linkedin-downloader.html" class="nav-link">LinkedIn</a>
                 <a href="/dailymotion-downloader.html" class="nav-link">Dailymotion</a>
                 <a href="/twitch-downloader.html" class="nav-link">Twitch</a>
-                <div class="dropdown">
-                    <button class="dropdown-toggle nav-link active" id="moreDropdown" onclick="toggleDropdown(event)">More</button>
-                    <div class="dropdown-menu" id="dropdownMenu">
-                        <a href="/bilibili-downloader.html">Bilibili (哔哩哔哩)</a>
-                        <a href="/douyin-downloader.html">Douyin (抖音)</a>
-                        <a href="/kuaishou-downloader.html">Kuaishou (快手)</a>
-                    </div>
-                </div>
+                <a href="/bilibili-downloader.html" class="nav-link active">Bilibili</a>
             </div>
         </div>
     </nav>
@@ -936,37 +954,10 @@
             navLinks.classList.toggle('active');
         }
 
-        function toggleDropdown(event) {
-            event.stopPropagation();
-            // Only toggle dropdown on desktop
-            if (window.innerWidth > 1180) {
-                const dropdown = event.target;
-                const menu = document.getElementById('dropdownMenu');
-                dropdown.classList.toggle('active');
-                menu.classList.toggle('active');
-            }
-        }
-
-        // Close dropdown when clicking outside
-        document.addEventListener('click', function(event) {
-            if (window.innerWidth > 1180) {
-                const dropdown = document.getElementById('moreDropdown');
-                const menu = document.getElementById('dropdownMenu');
-                if (!event.target.closest('.dropdown')) {
-                    dropdown.classList.remove('active');
-                    menu.classList.remove('active');
-                }
-            }
-        });
-
-        // Close dropdown when clicking a link
+        // Dropdown toggles on hover (CSS handles it), no click handler needed
+        // Close mobile menu on link click
         document.querySelectorAll('.dropdown-menu a').forEach(link => {
             link.addEventListener('click', function() {
-                if (window.innerWidth > 1180) {
-                    document.getElementById('moreDropdown').classList.remove('active');
-                    document.getElementById('dropdownMenu').classList.remove('active');
-                }
-                // Close mobile menu on link click
                 const navLinks = document.getElementById('navLinks');
                 if (navLinks.classList.contains('active')) {
                     navLinks.classList.remove('active');
@@ -978,8 +969,8 @@
     <div id="app">
         <div class="container">
             <div class="header">
-                <div class="platform-icon"><i class="fas fa-video"></i></div>
-                <h1 class="title">Bilibili Downloader</h1>
+                <div class="platform-icon"><i class="fas fa-play-circle"></i></div>
+                <h1 class="title">Bilibili Video Downloader</h1>
                 <p class="subtitle">Download Bilibili videos free in HD, 4K, and MP4 format</p>
             </div>
 

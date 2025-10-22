@@ -36,7 +36,10 @@ const createVideoDownloaderApp = (platformFilter = null) => {
                     'tiktok.com',
                     'linkedin.com',
                     // 'reddit.com', // Reddit disabled - requires authentication
-                    'twitter.com', 'x.com'
+                    'twitter.com', 'x.com',
+                    'dailymotion.com', 'dai.ly',
+                    'twitch.tv',
+                    'bilibili.com', 'b23.tv'
                 ]
             };
         },
@@ -65,6 +68,10 @@ const createVideoDownloaderApp = (platformFilter = null) => {
                         if (this.platformFilter === 'youtube.com') {
                             return url.hostname.includes('youtube.com') || url.hostname.includes('youtu.be');
                         }
+                        // Handle Dailymotion special case - both dailymotion.com and dai.ly are valid
+                        if (this.platformFilter === 'dailymotion.com') {
+                            return url.hostname.includes('dailymotion.com') || url.hostname.includes('dai.ly');
+                        }
                         return url.hostname.includes(this.platformFilter);
                     }
                     return this.supportedPlatforms.some(platform =>
@@ -88,6 +95,9 @@ const createVideoDownloaderApp = (platformFilter = null) => {
                     if (hostname.includes('tiktok.com')) return 'TikTok';
                     if (hostname.includes('twitter.com') || hostname.includes('x.com')) return 'Twitter/X';
                     if (hostname.includes('linkedin.com')) return 'LinkedIn';
+                    if (hostname.includes('dailymotion.com') || hostname.includes('dai.ly')) return 'Dailymotion';
+                    if (hostname.includes('twitch.tv')) return 'Twitch';
+                    if (hostname.includes('bilibili.com') || hostname.includes('b23.tv')) return 'Bilibili';
                     // if (hostname.includes('reddit.com')) return 'Reddit'; // Reddit disabled
 
                     return hostname.replace('www.', '');
@@ -218,6 +228,20 @@ const createVideoDownloaderApp = (platformFilter = null) => {
                     });
 
                     this.videoData = response.data;
+
+                    // Twitch: Check duration limit (5 minutes = 300 seconds)
+                    if (this.platformFilter === 'twitch.tv' && this.videoData.duration) {
+                        const durationSeconds = typeof this.videoData.duration === 'string'
+                            ? this.parseDuration(this.videoData.duration)
+                            : this.videoData.duration;
+
+                        if (durationSeconds > 300) { // 5 minutes limit
+                            // Mark video data to indicate download is disabled
+                            this.videoData.downloadDisabled = true;
+                            this.videoData.downloadDisabledReason = `This video is ${this.formatDuration(durationSeconds)} long. We only support Twitch clips under 5 minutes for download. Please try a different clip.`;
+                        }
+                    }
+
                     this.selectedFormat = this.videoData.formats[0];
 
                 } catch (err) {
@@ -233,6 +257,40 @@ const createVideoDownloaderApp = (platformFilter = null) => {
                 if (count >= 1000000) return Math.floor(count / 1000000) + 'M views';
                 if (count >= 1000) return Math.floor(count / 1000) + 'K views';
                 return count + ' views';
+            },
+
+            parseDuration(durationStr) {
+                // Parse duration string like "5:30" or "1:23:45" to seconds
+                if (typeof durationStr === 'number') return durationStr;
+                if (!durationStr) return 0;
+
+                const parts = durationStr.split(':').map(Number);
+                let seconds = 0;
+
+                if (parts.length === 3) {
+                    seconds = parts[0] * 3600 + parts[1] * 60 + parts[2]; // HH:MM:SS
+                } else if (parts.length === 2) {
+                    seconds = parts[0] * 60 + parts[1]; // MM:SS
+                } else if (parts.length === 1) {
+                    seconds = parts[0]; // SS
+                }
+
+                return seconds;
+            },
+
+            formatDuration(seconds) {
+                // Format seconds to MM:SS or HH:MM:SS
+                if (typeof seconds === 'string') seconds = this.parseDuration(seconds);
+
+                const hours = Math.floor(seconds / 3600);
+                const minutes = Math.floor((seconds % 3600) / 60);
+                const secs = Math.floor(seconds % 60);
+
+                if (hours > 0) {
+                    return `${hours}:${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+                } else {
+                    return `${minutes}:${String(secs).padStart(2, '0')}`;
+                }
             },
 
             startProgressSimulation() {
