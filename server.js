@@ -552,7 +552,50 @@ async function scrapeDouyinVideo(url) {
 
             const html = await response.text();
 
-            // Extract video data from Douyin HTML (they embed it in the page)
+            // Extract video ID from URL
+            const videoId = url.match(/\/video\/(\d+)/)?.[1];
+            logger.info(`Extracted Douyin video ID: ${videoId}`);
+
+            // Try to fetch from Douyin API
+            if (videoId) {
+                try {
+                    const apiUrl = `https://www.douyin.com/aweme/v1/web/feed/?aweme_id=${videoId}`;
+                    const apiResponse = await fetch(apiUrl, {
+                        headers: {
+                            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+                            'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8'
+                        }
+                    });
+
+                    if (apiResponse.ok) {
+                        const jsonData = await apiResponse.json();
+                        const aweme = jsonData?.aweme_list?.[0];
+                        if (aweme && aweme.video && aweme.video.play_addr) {
+                            logger.info('Got Douyin video from API');
+                            return {
+                                title: aweme.desc || 'Douyin Video',
+                                duration: Math.floor((aweme.video?.duration || 0) / 1000),
+                                thumbnail: aweme.video?.cover?.url_list?.[0] || null,
+                                uploader: aweme.author?.nickname || 'Douyin User',
+                                view_count: aweme.statistics?.play_count || 0,
+                                formats: [{
+                                    quality: 'HD',
+                                    url: aweme.video.play_addr.url_list?.[0] || aweme.video.play_addr,
+                                    format_id: 'best'
+                                }],
+                                platform: 'Douyin',
+                                id: videoId,
+                                extracted_at: new Date().toISOString(),
+                                extraction_method: 'html_scraping'
+                            };
+                        }
+                    }
+                } catch (apiError) {
+                    logger.warn(`Douyin API call failed: ${apiError.message}`);
+                }
+            }
+
+            // Fallback: Extract video data from Douyin HTML (they embed it in the page)
             // Douyin embeds video URLs and metadata in JSON format in the page source
             const videoDataPatterns = [
                 /"videoData":\s*({[^}]*"video"[^}]*})/,
