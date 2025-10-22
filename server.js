@@ -522,6 +522,518 @@ async function scrapeFacebookVideo(url) {
     }
 }
 
+// HTML scraping for Douyin videos (public videos are playable without auth)
+async function scrapeDouyinVideo(url) {
+    const fetch = require('node-fetch');
+
+    try {
+        logger.info(`Scraping Douyin video from: ${url}`);
+
+        // HTML scraping FIRST (fastest method, no auth required)
+        logger.info('Trying HTML scraping with browser headers for Douyin...');
+
+        try {
+            const response = await fetch(url, {
+                headers: {
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+                    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7',
+                    'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+                    'Cache-Control': 'max-age=0',
+                    'Upgrade-Insecure-Requests': '1',
+                    'Connection': 'keep-alive'
+                },
+                timeout: 30000,
+                redirect: 'follow'
+            });
+
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}`);
+            }
+
+            const html = await response.text();
+
+            // Extract video data from Douyin HTML (they embed it in the page)
+            // Douyin embeds video URLs and metadata in JSON format in the page source
+            const videoDataPatterns = [
+                /"videoData":\s*({[^}]*"video"[^}]*})/,
+                /"video":\s*({[^}]*"downloadAddr"[^}]*})/,
+                /window\._initialData\s*=\s*({.*?});/s,
+                /"playAddr":"([^"]+)"/,
+                /"downloadAddr":"([^"]+)"/
+            ];
+
+            for (const pattern of videoDataPatterns) {
+                const match = html.match(pattern);
+                if (match) {
+                    logger.info('Found Douyin video data in HTML');
+                    try {
+                        // If it's a JSON object, parse it
+                        if (match[1]) {
+                            const data = JSON.parse(match[1]);
+                            if (data.playAddr || data.downloadAddr) {
+                                const videoUrl = data.playAddr || data.downloadAddr;
+                                return {
+                                    title: 'Douyin Video',
+                                    duration: 'Unknown',
+                                    thumbnail: data.thumbnail || null,
+                                    uploader: 'Douyin User',
+                                    view_count: 0,
+                                    formats: [{
+                                        quality: 'HD',
+                                        url: videoUrl,
+                                        format_id: 'best'
+                                    }],
+                                    platform: 'Douyin',
+                                    id: url.split('/').pop(),
+                                    extracted_at: new Date().toISOString(),
+                                    extraction_method: 'html_scraping'
+                                };
+                            }
+                        } else if (match[0].includes('playAddr') || match[0].includes('downloadAddr')) {
+                            // Direct URL match
+                            return {
+                                title: 'Douyin Video',
+                                duration: 'Unknown',
+                                thumbnail: null,
+                                uploader: 'Douyin User',
+                                view_count: 0,
+                                formats: [{
+                                    quality: 'HD',
+                                    url: match[1],
+                                    format_id: 'best'
+                                }],
+                                platform: 'Douyin',
+                                id: url.split('/').pop(),
+                                extracted_at: new Date().toISOString(),
+                                extraction_method: 'html_scraping'
+                            };
+                        }
+                    } catch (parseError) {
+                        logger.warn(`Failed to parse Douyin video data: ${parseError.message}`);
+                    }
+                }
+            }
+
+            logger.warn('HTML scraping did not find video data, falling back to yt-dlp');
+        } catch (htmlError) {
+            logger.warn(`HTML scraping failed for Douyin: ${htmlError.message}`);
+        }
+
+        // Fallback: Try yt-dlp
+        logger.info('Trying yt-dlp for Douyin (fallback)...');
+        const { stdout } = await execAsync(`yt-dlp --dump-json --no-playlist "${url}"`, { timeout: 60000 });
+
+        const lines = stdout.trim().split('\n');
+        const jsonLine = lines.find(line => line.trim().startsWith('{'));
+
+        if (jsonLine) {
+            const info = JSON.parse(jsonLine);
+
+            logger.info('Successfully extracted Douyin video via yt-dlp');
+
+            return {
+                title: info.title || 'Douyin Video',
+                duration: info.duration ? formatDuration(info.duration) : 'Unknown',
+                thumbnail: info.thumbnail,
+                uploader: info.uploader || 'Douyin User',
+                view_count: info.view_count || 0,
+                formats: extractFormats(info.formats || []),
+                platform: 'Douyin',
+                id: info.id || url.split('/').pop(),
+                extracted_at: new Date().toISOString(),
+                extraction_method: 'yt-dlp'
+            };
+        }
+
+        throw new Error('Could not extract video data from Douyin page');
+
+    } catch (error) {
+        logger.error(`Douyin scraping failed: ${error.message}`);
+        throw new Error(`Cannot extract Douyin video: ${error.message}`);
+    }
+}
+
+// HTML scraping for Kuaishou videos (public videos are playable without auth)
+async function scrapeKuaishouVideo(url) {
+    const fetch = require('node-fetch');
+
+    try {
+        logger.info(`Scraping Kuaishou video from: ${url}`);
+
+        // HTML scraping FIRST (fastest method, no auth required)
+        logger.info('Trying HTML scraping with browser headers for Kuaishou...');
+
+        try {
+            const response = await fetch(url, {
+                headers: {
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+                    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7',
+                    'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+                    'Cache-Control': 'max-age=0',
+                    'Upgrade-Insecure-Requests': '1',
+                    'Connection': 'keep-alive'
+                },
+                timeout: 30000,
+                redirect: 'follow'
+            });
+
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}`);
+            }
+
+            const html = await response.text();
+
+            // Extract video data from Kuaishou HTML
+            const videoDataPatterns = [
+                /"playUrl":"([^"]+)"/,
+                /"downloadUrl":"([^"]+)"/,
+                /"videoUrl":"([^"]+)"/
+            ];
+
+            for (const pattern of videoDataPatterns) {
+                let match;
+                while ((match = pattern.exec ? pattern.exec(html) : html.match(pattern)) !== null) {
+                    if (match[1] && match[1].startsWith('http')) {
+                        logger.info('Found Kuaishou video URL in HTML');
+                        return {
+                            title: 'Kuaishou Video',
+                            duration: 'Unknown',
+                            thumbnail: null,
+                            uploader: 'Kuaishou User',
+                            view_count: 0,
+                            formats: [{
+                                quality: 'HD',
+                                url: match[1],
+                                format_id: 'best'
+                            }],
+                            platform: 'Kuaishou',
+                            id: url.split('/').pop(),
+                            extracted_at: new Date().toISOString(),
+                            extraction_method: 'html_scraping'
+                        };
+                    }
+                }
+            }
+
+            logger.warn('HTML scraping did not find video data, falling back to yt-dlp');
+        } catch (htmlError) {
+            logger.warn(`HTML scraping failed for Kuaishou: ${htmlError.message}`);
+        }
+
+        // Fallback: Try yt-dlp
+        logger.info('Trying yt-dlp for Kuaishou (fallback)...');
+        const { stdout } = await execAsync(`yt-dlp --dump-json --no-playlist "${url}"`, { timeout: 60000 });
+
+        const lines = stdout.trim().split('\n');
+        const jsonLine = lines.find(line => line.trim().startsWith('{'));
+
+        if (jsonLine) {
+            const info = JSON.parse(jsonLine);
+
+            logger.info('Successfully extracted Kuaishou video via yt-dlp');
+
+            return {
+                title: info.title || 'Kuaishou Video',
+                duration: info.duration ? formatDuration(info.duration) : 'Unknown',
+                thumbnail: info.thumbnail,
+                uploader: info.uploader || 'Kuaishou User',
+                view_count: info.view_count || 0,
+                formats: extractFormats(info.formats || []),
+                platform: 'Kuaishou',
+                id: info.id || url.split('/').pop(),
+                extracted_at: new Date().toISOString(),
+                extraction_method: 'yt-dlp'
+            };
+        }
+
+        throw new Error('Could not extract video URL from Kuaishou page');
+
+    } catch (error) {
+        logger.error(`Kuaishou scraping failed: ${error.message}`);
+        throw new Error(`Cannot extract Kuaishou video: ${error.message}`);
+    }
+}
+
+// HTML scraping for Bilibili videos (fastest method)
+async function scrapeBilibiliVideo(url) {
+    const fetch = require('node-fetch');
+
+    try {
+        logger.info(`Scraping Bilibili video from: ${url}`);
+
+        // HTML scraping FIRST (fastest method)
+        logger.info('Trying HTML scraping for Bilibili...');
+
+        try {
+            const response = await fetch(url, {
+                headers: {
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+                    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
+                    'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+                    'Cache-Control': 'max-age=0'
+                },
+                timeout: 30000,
+                redirect: 'follow'
+            });
+
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+            const html = await response.text();
+            const videoPatterns = [
+                /"playUrl":"([^"]+)"/,
+                /"durl":\s*\[\s*{[^}]*"url":"([^"]+)"/,
+                /"url":"([^"]+bilibili[^"]+)"/
+            ];
+
+            for (const pattern of videoPatterns) {
+                const match = html.match(pattern);
+                if (match && match[1]) {
+                    logger.info('Found Bilibili video URL in HTML');
+                    return {
+                        title: 'Bilibili Video',
+                        duration: 'Unknown',
+                        thumbnail: null,
+                        uploader: 'Bilibili User',
+                        view_count: 0,
+                        formats: [{
+                            quality: 'HD',
+                            url: match[1],
+                            format_id: 'best'
+                        }],
+                        platform: 'Bilibili',
+                        id: url.split('/').pop(),
+                        extracted_at: new Date().toISOString(),
+                        extraction_method: 'html_scraping'
+                    };
+                }
+            }
+
+            logger.warn('HTML scraping did not find video URL, falling back to yt-dlp');
+        } catch (htmlError) {
+            logger.warn(`HTML scraping failed for Bilibili: ${htmlError.message}`);
+        }
+
+        // Fallback: Try yt-dlp
+        logger.info('Trying yt-dlp for Bilibili (fallback)...');
+        const { stdout } = await execAsync(`yt-dlp --dump-json --no-playlist "${url}"`, { timeout: 60000 });
+
+        const lines = stdout.trim().split('\n');
+        const jsonLine = lines.find(line => line.trim().startsWith('{'));
+
+        if (jsonLine) {
+            const info = JSON.parse(jsonLine);
+            logger.info('Successfully extracted Bilibili video via yt-dlp');
+
+            return {
+                title: info.title || 'Bilibili Video',
+                duration: info.duration ? formatDuration(info.duration) : 'Unknown',
+                thumbnail: info.thumbnail,
+                uploader: info.uploader || 'Bilibili User',
+                view_count: info.view_count || 0,
+                formats: extractFormats(info.formats || []),
+                platform: 'Bilibili',
+                id: info.id || url.split('/').pop(),
+                extracted_at: new Date().toISOString(),
+                extraction_method: 'yt-dlp'
+            };
+        }
+
+        throw new Error('Could not extract video from Bilibili page');
+
+    } catch (error) {
+        logger.error(`Bilibili scraping failed: ${error.message}`);
+        throw new Error(`Cannot extract Bilibili video: ${error.message}`);
+    }
+}
+
+// HTML scraping for Dailymotion videos (fastest method)
+async function scrapeDailymotionVideo(url) {
+    const fetch = require('node-fetch');
+
+    try {
+        logger.info(`Scraping Dailymotion video from: ${url}`);
+
+        // HTML scraping FIRST (fastest method)
+        logger.info('Trying HTML scraping for Dailymotion...');
+
+        try {
+            const response = await fetch(url, {
+                headers: {
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+                    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
+                    'Cache-Control': 'max-age=0'
+                },
+                timeout: 30000,
+                redirect: 'follow'
+            });
+
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+            const html = await response.text();
+            const videoPatterns = [
+                /"mp4src":"([^"]+)"/,
+                /"playURL":"([^"]+)"/,
+                /src="([^"]*dailymotion[^"]*\.mp4[^"]*)"/,
+                /"contentUrl":"([^"]+)"/
+            ];
+
+            for (const pattern of videoPatterns) {
+                const match = html.match(pattern);
+                if (match && match[1]) {
+                    logger.info('Found Dailymotion video URL in HTML');
+                    return {
+                        title: 'Dailymotion Video',
+                        duration: 'Unknown',
+                        thumbnail: null,
+                        uploader: 'Dailymotion User',
+                        view_count: 0,
+                        formats: [{
+                            quality: 'HD',
+                            url: match[1],
+                            format_id: 'best'
+                        }],
+                        platform: 'Dailymotion',
+                        id: url.split('/').pop(),
+                        extracted_at: new Date().toISOString(),
+                        extraction_method: 'html_scraping'
+                    };
+                }
+            }
+
+            logger.warn('HTML scraping did not find video URL, falling back to yt-dlp');
+        } catch (htmlError) {
+            logger.warn(`HTML scraping failed for Dailymotion: ${htmlError.message}`);
+        }
+
+        // Fallback: Try yt-dlp
+        logger.info('Trying yt-dlp for Dailymotion (fallback)...');
+        const { stdout } = await execAsync(`yt-dlp --dump-json --no-playlist "${url}"`, { timeout: 60000 });
+
+        const lines = stdout.trim().split('\n');
+        const jsonLine = lines.find(line => line.trim().startsWith('{'));
+
+        if (jsonLine) {
+            const info = JSON.parse(jsonLine);
+            logger.info('Successfully extracted Dailymotion video via yt-dlp');
+
+            return {
+                title: info.title || 'Dailymotion Video',
+                duration: info.duration ? formatDuration(info.duration) : 'Unknown',
+                thumbnail: info.thumbnail,
+                uploader: info.uploader || 'Dailymotion User',
+                view_count: info.view_count || 0,
+                formats: extractFormats(info.formats || []),
+                platform: 'Dailymotion',
+                id: info.id || url.split('/').pop(),
+                extracted_at: new Date().toISOString(),
+                extraction_method: 'yt-dlp'
+            };
+        }
+
+        throw new Error('Could not extract video from Dailymotion page');
+
+    } catch (error) {
+        logger.error(`Dailymotion scraping failed: ${error.message}`);
+        throw new Error(`Cannot extract Dailymotion video: ${error.message}`);
+    }
+}
+
+// HTML scraping for Twitch clips (fastest method - clips only, under 5 minutes)
+async function scrapeTwitchVideo(url) {
+    const fetch = require('node-fetch');
+
+    try {
+        logger.info(`Scraping Twitch video from: ${url}`);
+
+        // Validate Twitch clip URL (clips only)
+        if (!url.includes('clips.twitch.tv') && !url.includes('/clip/')) {
+            throw new Error('Only Twitch clips are supported. Please use a clip URL (clips.twitch.tv)');
+        }
+
+        // HTML scraping FIRST (fastest method)
+        logger.info('Trying HTML scraping for Twitch...');
+
+        try {
+            const response = await fetch(url, {
+                headers: {
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+                    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
+                    'Cache-Control': 'max-age=0'
+                },
+                timeout: 30000,
+                redirect: 'follow'
+            });
+
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+            const html = await response.text();
+            const videoPatterns = [
+                /"url":"([^"]*\.m3u8[^"]*)"/,
+                /"contentUrl":"([^"]+)"/,
+                /src="([^"]*twitch[^"]*\.mp4[^"]*)"/
+            ];
+
+            for (const pattern of videoPatterns) {
+                const match = html.match(pattern);
+                if (match && match[1]) {
+                    logger.info('Found Twitch clip URL in HTML');
+                    return {
+                        title: 'Twitch Clip',
+                        duration: 'Unknown',
+                        thumbnail: null,
+                        uploader: 'Twitch User',
+                        view_count: 0,
+                        formats: [{
+                            quality: 'HD',
+                            url: match[1],
+                            format_id: 'best'
+                        }],
+                        platform: 'Twitch',
+                        id: url.split('/').pop(),
+                        extracted_at: new Date().toISOString(),
+                        extraction_method: 'html_scraping'
+                    };
+                }
+            }
+
+            logger.warn('HTML scraping did not find clip URL, falling back to yt-dlp');
+        } catch (htmlError) {
+            logger.warn(`HTML scraping failed for Twitch: ${htmlError.message}`);
+        }
+
+        // Fallback: Try yt-dlp
+        logger.info('Trying yt-dlp for Twitch (fallback)...');
+        const { stdout } = await execAsync(`yt-dlp --dump-json --no-playlist "${url}"`, { timeout: 60000 });
+
+        const lines = stdout.trim().split('\n');
+        const jsonLine = lines.find(line => line.trim().startsWith('{'));
+
+        if (jsonLine) {
+            const info = JSON.parse(jsonLine);
+            logger.info('Successfully extracted Twitch video via yt-dlp');
+
+            return {
+                title: info.title || 'Twitch Clip',
+                duration: info.duration ? formatDuration(info.duration) : 'Unknown',
+                thumbnail: info.thumbnail,
+                uploader: info.uploader || 'Twitch User',
+                view_count: info.view_count || 0,
+                formats: extractFormats(info.formats || []),
+                platform: 'Twitch',
+                id: info.id || url.split('/').pop(),
+                extracted_at: new Date().toISOString(),
+                extraction_method: 'yt-dlp'
+            };
+        }
+
+        throw new Error('Could not extract clip from Twitch page');
+
+    } catch (error) {
+        logger.error(`Twitch scraping failed: ${error.message}`);
+        throw new Error(`Cannot extract Twitch clip: ${error.message}`);
+    }
+}
+
 // Helper function to resolve Facebook share URLs to actual video URLs
 async function resolveFacebookUrl(url) {
     const fetch = require('node-fetch');
@@ -620,8 +1132,63 @@ async function getVideoInfo(url) {
             throw new Error('Instagram Stories require authentication and are not supported. Please use public Instagram posts, Reels, or IGTV videos instead.');
         }
 
-        // For Reddit, use JSON API (no auth required)
+        // Get hostname for checks
         const hostname = new URL(cleanUrl).hostname.toLowerCase();
+
+        // HTML scraping FIRST for all platforms (fastest method)
+        // Chinese platforms and streaming sites prioritize HTML scraping
+
+        // Douyin - HTML scraping first (fastest)
+        if (hostname.includes('douyin.com') || hostname.includes('dy.com')) {
+            logger.info('Using HTML scraping for Douyin (fastest method)...');
+            try {
+                return await scrapeDouyinVideo(cleanUrl);
+            } catch (scrapingError) {
+                logger.warn(`Douyin HTML scraping failed, trying yt-dlp: ${scrapingError.message}`);
+            }
+        }
+
+        // Kuaishou - HTML scraping first (fastest)
+        if (hostname.includes('kuaishou.com') || hostname.includes('ks.com')) {
+            logger.info('Using HTML scraping for Kuaishou (fastest method)...');
+            try {
+                return await scrapeKuaishouVideo(cleanUrl);
+            } catch (scrapingError) {
+                logger.warn(`Kuaishou HTML scraping failed, trying yt-dlp: ${scrapingError.message}`);
+            }
+        }
+
+        // Bilibili - HTML scraping first (fastest)
+        if (hostname.includes('bilibili.com') || hostname.includes('b23.tv')) {
+            logger.info('Using HTML scraping for Bilibili (fastest method)...');
+            try {
+                return await scrapeBilibiliVideo(cleanUrl);
+            } catch (scrapingError) {
+                logger.warn(`Bilibili HTML scraping failed, trying yt-dlp: ${scrapingError.message}`);
+            }
+        }
+
+        // Dailymotion - HTML scraping first (fastest)
+        if (hostname.includes('dailymotion.com')) {
+            logger.info('Using HTML scraping for Dailymotion (fastest method)...');
+            try {
+                return await scrapeDailymotionVideo(cleanUrl);
+            } catch (scrapingError) {
+                logger.warn(`Dailymotion HTML scraping failed, trying yt-dlp: ${scrapingError.message}`);
+            }
+        }
+
+        // Twitch - HTML scraping first (fastest)
+        if (hostname.includes('twitch.tv')) {
+            logger.info('Using HTML scraping for Twitch (fastest method)...');
+            try {
+                return await scrapeTwitchVideo(cleanUrl);
+            } catch (scrapingError) {
+                logger.warn(`Twitch HTML scraping failed, trying yt-dlp: ${scrapingError.message}`);
+            }
+        }
+
+        // For Reddit, use JSON API (no auth required)
         if (hostname.includes('reddit.com')) {
             return await getRedditVideoInfo(cleanUrl);
         }
