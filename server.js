@@ -778,6 +778,162 @@ async function scrapeTwitchVideo(url) {
     }
 }
 
+// Helper function to scrape Instagram video info from HTML or API
+async function scrapeInstagramVideo(url) {
+    const fetch = require('node-fetch');
+
+    try {
+        logger.info(`Attempting Instagram video extraction from: ${url}`);
+
+        // Try third-party Instagram API first (if RapidAPI key is available)
+        if (process.env.RAPIDAPI_KEY) {
+            try {
+                logger.info('Trying Instagram extraction via RapidAPI...');
+                const instagramId = url.match(/\/reel\/([^/?]+)/)?.[1] || url.match(/\/p\/([^/?]+)/)?.[1];
+
+                if (instagramId) {
+                    const apiResponse = await fetch(`https://instagram-api12.p.rapidapi.com/media/${instagramId}`, {
+                        headers: {
+                            'x-rapidapi-key': process.env.RAPIDAPI_KEY,
+                            'x-rapidapi-host': 'instagram-api12.p.rapidapi.com'
+                        },
+                        timeout: 30000
+                    });
+
+                    if (apiResponse.ok) {
+                        const apiData = await apiResponse.json();
+                        logger.info('Successfully extracted via RapidAPI');
+
+                        // Extract video URL from API response
+                        const videoUrl = apiData.media?.video_url ||
+                                       apiData.video_url ||
+                                       apiData.media?.clip?.clip_media_resource_type?.video_resource?.main?.video_url;
+
+                        if (videoUrl) {
+                            return {
+                                title: apiData.caption?.text?.substring(0, 100) || 'Instagram Video',
+                                duration: 'Unknown',
+                                thumbnail: apiData.media?.image_versions2?.candidates[0]?.url || null,
+                                uploader: apiData.user?.username || 'Instagram User',
+                                view_count: apiData.like_count || 0,
+                                formats: [{
+                                    quality: 'best',
+                                    url: videoUrl,
+                                    format_id: 'best',
+                                    direct_url: videoUrl
+                                }],
+                                platform: 'Instagram',
+                                id: instagramId,
+                                extracted_at: new Date().toISOString(),
+                                extraction_method: 'rapidapi'
+                            };
+                        }
+                    }
+                }
+            } catch (apiError) {
+                logger.warn(`RapidAPI extraction failed: ${apiError.message}`);
+            }
+        }
+
+        // Fallback to HTML scraping
+        logger.info(`Falling back to HTML scraping for Instagram...`);
+        const response = await fetch(url, {
+            headers: {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
+                'Accept-Language': 'en-US,en;q=0.9',
+                'Accept-Encoding': 'gzip, deflate, br',
+                'Cache-Control': 'max-age=0',
+                'Sec-Ch-Ua': '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"',
+                'Sec-Ch-Ua-Mobile': '?0',
+                'Sec-Ch-Ua-Platform': '"Windows"',
+                'Sec-Fetch-Dest': 'document',
+                'Sec-Fetch-Mode': 'navigate',
+                'Sec-Fetch-Site': 'none',
+                'Upgrade-Insecure-Requests': '1',
+                'DNT': '1',
+                'Connection': 'keep-alive'
+            },
+            timeout: 30000,
+            redirect: 'follow'
+        });
+
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
+
+        const html = await response.text();
+
+        // Try to extract video URL from HTML
+        // Instagram stores video URLs in various formats in the HTML
+        const patterns = [
+            // Match CDN Instagram URLs with .mp4 extension
+            /(https:?\/\/[^"]*\.cdninstagram\.com[^"]*\.mp4[^"]*)/,
+            /(https:?\/\/[^"]*scontent[^"]*\.mp4[^"]*)/,
+            /"video_url":"([^"]+)"/,
+            /"src":"([^"]*\.mp4[^"]*)"/,
+            /"media_list":\s*\[.*?"url":"([^"]+\.mp4[^"]*)"/s,
+            /src="([^"]*instagram[^"]*\.mp4[^"]*)"/,
+            /"url":"([^"]*\.mp4[^"]*)"/
+        ];
+
+        let videoUrl = null;
+        let thumbnail = null;
+
+        for (const pattern of patterns) {
+            const match = html.match(pattern);
+            if (match && match[1] && match[1].includes('.mp4')) {
+                videoUrl = match[1];
+                logger.info('Found Instagram video URL via pattern matching');
+                break;
+            }
+        }
+
+        // Try to extract thumbnail
+        const thumbPatterns = [
+            /"display_url":"([^"]+)"/,
+            /"thumbnail_src":"([^"]+)"/,
+            /property="og:image"\s+content="([^"]+)"/
+        ];
+
+        for (const pattern of thumbPatterns) {
+            const match = html.match(pattern);
+            if (match && match[1]) {
+                thumbnail = match[1];
+                break;
+            }
+        }
+
+        if (!videoUrl) {
+            throw new Error('Could not extract video URL from Instagram page');
+        }
+
+        logger.info('Successfully scraped Instagram video from HTML');
+
+        return {
+            title: 'Instagram Video',
+            duration: 'Unknown',
+            thumbnail: thumbnail || null,
+            uploader: 'Instagram User',
+            view_count: 0,
+            formats: [{
+                quality: 'best',
+                url: videoUrl,
+                format_id: 'best',
+                direct_url: videoUrl  // Include direct URL for efficient download
+            }],
+            platform: 'Instagram',
+            id: url.split('/').filter(Boolean).pop(),
+            extracted_at: new Date().toISOString(),
+            extraction_method: 'html_scraping'
+        };
+
+    } catch (error) {
+        logger.error(`Instagram HTML scraping failed: ${error.message}`);
+        throw error;
+    }
+}
+
 // Helper function to resolve Facebook share URLs to actual video URLs
 async function resolveFacebookUrl(url) {
     const fetch = require('node-fetch');
@@ -870,6 +1026,14 @@ async function getVideoInfo(url) {
     try {
         // Clean URL - remove any extra whitespace or duplicates
         let cleanUrl = url.trim().replace(/\s+/g, '');
+
+        // Strip Instagram tracking parameters to bypass anti-scraping measures
+        if (cleanUrl.includes('instagram.com')) {
+            // Remove all query parameters from Instagram URLs
+            // Instagram tracking params like ?igsh=, ?utm_source, etc. trigger anti-bot measures
+            cleanUrl = cleanUrl.split('?')[0];
+            logger.info('Instagram URL: Removed tracking parameters to bypass anti-scraping');
+        }
 
         // Check for Instagram Stories (not supported without authentication)
         if (cleanUrl.includes('instagram.com/stories/')) {
@@ -973,6 +1137,18 @@ async function getVideoInfo(url) {
                 logger.warn(`yt-dlp failed for YouTube, trying HTML scraping: ${ytdlpError.message}`);
                 return await scrapeYouTubeVideo(cleanUrl);
             }
+
+            // If yt-dlp fails for Instagram (login required), try HTML scraping as fallback
+            if (hostname.includes('instagram.com')) {
+                logger.warn(`yt-dlp failed for Instagram (likely login required), trying HTML scraping: ${ytdlpError.message}`);
+                try {
+                    return await scrapeInstagramVideo(cleanUrl);
+                } catch (instagramError) {
+                    logger.error(`Instagram HTML scraping also failed: ${instagramError.message}`);
+                    throw new Error(`Cannot extract Instagram video. Instagram may require login: ${ytdlpError.message}`);
+                }
+            }
+
             throw ytdlpError;
         }
 
@@ -1463,6 +1639,17 @@ app.post('/api/video/download', async (req, res) => {
         const videoInfo = await getVideoInfo(cleanUrl);
         const sanitizedTitle = sanitizeFilename(videoInfo.title);
 
+        // If no direct_url provided but formats have one (Instagram HTML scraping), use it automatically
+        let effectiveDirectUrl = direct_url;
+        if (!effectiveDirectUrl && videoInfo.formats && videoInfo.formats[0] && videoInfo.formats[0].direct_url) {
+            logger.info('Auto-using direct_url from video info (HTML scraping method)');
+            effectiveDirectUrl = videoInfo.formats[0].direct_url;
+            // Unescape the URL if it has escaped slashes (from JSON parsing)
+            if (typeof effectiveDirectUrl === 'string') {
+                effectiveDirectUrl = effectiveDirectUrl.replace(/\\\//g, '/');
+            }
+        }
+
         // Check video duration to prevent server overload (max 10 minutes for non-audio downloads)
         if (quality !== 'Audio Only') {
             // Parse duration from videoInfo to get seconds
@@ -1496,15 +1683,16 @@ app.post('/api/video/download', async (req, res) => {
 
         downloadId = uuidv4();
 
-        // If direct_url is provided, download directly and apply watermark
-        if (direct_url) {
+        // If direct_url is provided (or auto-detected), download directly and apply watermark
+        if (effectiveDirectUrl) {
             logger.info(`Downloading from direct URL (no watermark for speed)...`);
 
             const outputFile = path.join(downloadsDir, `${downloadId}.mp4`);
 
             try {
                 // Download video from direct URL directly
-                await execAsync(`curl -L -o "${outputFile}" "${direct_url}"`, { timeout: 600000 }); // 10 minutes
+                // Use single quotes to prevent bash interpretation of special characters
+                await execAsync(`curl -L -o '${outputFile}' '${effectiveDirectUrl}'`, { timeout: 600000 }); // 10 minutes
 
                 // Rename with sanitized title
                 const finalFileName = `${sanitizedTitle}.mp4`;
@@ -1661,8 +1849,8 @@ app.post('/api/video/download', async (req, res) => {
                 }
             }
         } else {
-            // Default: download best quality - Bilibili and Kuaishou require special handling
-            if (isBilibili || isKuaishou) {
+            // Default: download best quality - Bilibili requires special handling
+            if (isBilibili) {
                 command = `yt-dlp -f "bestvideo+bestaudio/best" --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
             } else {
                 command = `yt-dlp -f "bestvideo[height=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height=720]+bestaudio/bestvideo[height<=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height<=720]+bestaudio/best[height<=720]" --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;

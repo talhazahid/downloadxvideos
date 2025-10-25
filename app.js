@@ -361,9 +361,15 @@ const createVideoDownloaderApp = (platformFilter = null) => {
                         quality: this.selectedFormat.quality
                     };
 
-                    // If client-side extraction provided a direct URL, send it to server
+                    // If format has a direct URL (Instagram HTML scraping, etc.), send it to server
+                    // This allows efficient direct downloads without needing yt-dlp
                     if (this.selectedFormat.direct_url) {
                         payload.direct_url = this.selectedFormat.direct_url;
+                        console.log('Using direct download URL for faster processing...');
+                    } else if (this.videoData && this.videoData.formats && this.videoData.formats[0]?.direct_url) {
+                        // Fallback: try to get direct_url from videoData formats if selectedFormat doesn't have it
+                        payload.direct_url = this.videoData.formats[0].direct_url;
+                        console.log('Using direct download URL from video data...');
                     }
 
                     const response = await axios.post('/api/video/download', payload, {

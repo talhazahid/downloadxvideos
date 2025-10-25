@@ -1,0 +1,24 @@
+# Proxy List Example
+# Format: host:port
+# One proxy per line
+# Remove this header before using
+
+# Example proxies (replace with your actual proxies):
+# proxy1.example.com:8080
+# proxy2.example.com:3128
+# 123.45.67.89:8080
+# 98.76.54.32:3128
+
+# You can get free proxies from:
+# - https://www.proxy-list.download/
+# - https://free-proxy-list.net/
+# - https://www.sslproxies.org/
+
+# For better results, use paid residential proxies:
+# - Bright Data
+# - Smartproxy
+# - Oxylabs
+# - Proxy-Cheap
+
+# Note: Free proxies often don't work well
+# Paid proxies have higher success rates
