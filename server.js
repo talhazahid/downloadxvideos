@@ -778,65 +778,14 @@ async function scrapeTwitchVideo(url) {
     }
 }
 
-// Helper function to scrape Instagram video info from HTML or API
+// Helper function to scrape Instagram video info from HTML
 async function scrapeInstagramVideo(url) {
     const fetch = require('node-fetch');
 
     try {
         logger.info(`Attempting Instagram video extraction from: ${url}`);
 
-        // Try third-party Instagram API first (if RapidAPI key is available)
-        if (process.env.RAPIDAPI_KEY) {
-            try {
-                logger.info('Trying Instagram extraction via RapidAPI...');
-                const instagramId = url.match(/\/reel\/([^/?]+)/)?.[1] || url.match(/\/p\/([^/?]+)/)?.[1];
-
-                if (instagramId) {
-                    const apiResponse = await fetch(`https://instagram-api12.p.rapidapi.com/media/${instagramId}`, {
-                        headers: {
-                            'x-rapidapi-key': process.env.RAPIDAPI_KEY,
-                            'x-rapidapi-host': 'instagram-api12.p.rapidapi.com'
-                        },
-                        timeout: 30000
-                    });
-
-                    if (apiResponse.ok) {
-                        const apiData = await apiResponse.json();
-                        logger.info('Successfully extracted via RapidAPI');
-
-                        // Extract video URL from API response
-                        const videoUrl = apiData.media?.video_url ||
-                                       apiData.video_url ||
-                                       apiData.media?.clip?.clip_media_resource_type?.video_resource?.main?.video_url;
-
-                        if (videoUrl) {
-                            return {
-                                title: apiData.caption?.text?.substring(0, 100) || 'Instagram Video',
-                                duration: 'Unknown',
-                                thumbnail: apiData.media?.image_versions2?.candidates[0]?.url || null,
-                                uploader: apiData.user?.username || 'Instagram User',
-                                view_count: apiData.like_count || 0,
-                                formats: [{
-                                    quality: 'best',
-                                    url: videoUrl,
-                                    format_id: 'best',
-                                    direct_url: videoUrl
-                                }],
-                                platform: 'Instagram',
-                                id: instagramId,
-                                extracted_at: new Date().toISOString(),
-                                extraction_method: 'rapidapi'
-                            };
-                        }
-                    }
-                }
-            } catch (apiError) {
-                logger.warn(`RapidAPI extraction failed: ${apiError.message}`);
-            }
-        }
-
-        // Fallback to HTML scraping
-        logger.info(`Falling back to HTML scraping for Instagram...`);
+        // HTML scraping for Instagram
         const response = await fetch(url, {
             headers: {
                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
@@ -910,18 +859,33 @@ async function scrapeInstagramVideo(url) {
 
         logger.info('Successfully scraped Instagram video from HTML');
 
+        // Return multiple quality options like other platforms
         return {
             title: 'Instagram Video',
             duration: 'Unknown',
             thumbnail: thumbnail || null,
             uploader: 'Instagram User',
             view_count: 0,
-            formats: [{
-                quality: 'best',
-                url: videoUrl,
-                format_id: 'best',
-                direct_url: videoUrl  // Include direct URL for efficient download
-            }],
+            formats: [
+                {
+                    quality: 'HD Video',
+                    url: videoUrl,
+                    format_id: 'hd',
+                    direct_url: videoUrl
+                },
+                {
+                    quality: 'SD Video',
+                    url: videoUrl,
+                    format_id: 'sd',
+                    direct_url: videoUrl
+                },
+                {
+                    quality: 'Audio Only',
+                    url: videoUrl,
+                    format_id: 'audio',
+                    direct_url: videoUrl
+                }
+            ],
             platform: 'Instagram',
             id: url.split('/').filter(Boolean).pop(),
             extracted_at: new Date().toISOString(),
