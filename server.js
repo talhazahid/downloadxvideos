@@ -1027,6 +1027,112 @@ async function scrapeInstagramVideo(url) {
     }
 }
 
+// Helper function to extract Instagram username from URL
+function extractInstagramUsername(url) {
+    try {
+        const match = url.match(/instagram\.com\/(?:p|reel|reels)\/([a-zA-Z0-9_-]+)/);
+        if (match) {
+            return match[1]; // Return the post ID
+        }
+        return null;
+    } catch (error) {
+        return null;
+    }
+}
+
+// Helper function to fetch Instagram video via RapidAPI fallback
+async function fetchInstagramViaRapidAPI(url) {
+    const https = require('https');
+    const postId = extractInstagramUsername(url);
+
+    if (!postId) {
+        throw new Error('Could not extract post ID from Instagram URL');
+    }
+
+    return new Promise((resolve, reject) => {
+        const options = {
+            method: 'POST',
+            hostname: 'instagram120.p.rapidapi.com',
+            port: null,
+            path: '/api/instagram/media',
+            headers: {
+                'x-rapidapi-key': process.env.RAPIDAPI_KEY || '',
+                'x-rapidapi-host': 'instagram120.p.rapidapi.com',
+                'Content-Type': 'application/json'
+            },
+            timeout: 15000
+        };
+
+        const req = https.request(options, function (res) {
+            const chunks = [];
+
+            res.on('data', function (chunk) {
+                chunks.push(chunk);
+            });
+
+            res.on('end', function () {
+                try {
+                    const body = Buffer.concat(chunks);
+                    const data = JSON.parse(body.toString());
+
+                    if (!data.result || !data.result.video_versions || data.result.video_versions.length === 0) {
+                        return reject(new Error('No video found in RapidAPI response'));
+                    }
+
+                    const videoUrl = data.result.video_versions[0].url;
+                    const thumbnail = data.result.image_versions2?.candidates?.[0]?.url || null;
+                    const caption = data.result.caption?.text || 'Instagram Video';
+                    const uploader = data.result.user?.full_name || 'Instagram User';
+
+                    logger.info(`Successfully fetched Instagram video via RapidAPI: ${caption.substring(0, 50)}`);
+
+                    resolve({
+                        title: caption || 'Instagram Video',
+                        duration: 'Unknown',
+                        thumbnail: thumbnail,
+                        uploader: uploader,
+                        view_count: data.result.like_count || 0,
+                        formats: [
+                            {
+                                quality: 'HD Video',
+                                url: videoUrl,
+                                format_id: 'hd',
+                                direct_url: videoUrl
+                            },
+                            {
+                                quality: 'Audio Only',
+                                url: videoUrl,
+                                format_id: 'audio',
+                                direct_url: videoUrl
+                            }
+                        ],
+                        platform: 'Instagram',
+                        id: postId,
+                        extracted_at: new Date().toISOString(),
+                        extraction_method: 'rapidapi'
+                    });
+                } catch (parseError) {
+                    reject(new Error(`RapidAPI response parse error: ${parseError.message}`));
+                }
+            });
+        });
+
+        req.on('error', (error) => {
+            reject(new Error(`RapidAPI request failed: ${error.message}`));
+        });
+
+        req.on('timeout', () => {
+            req.abort();
+            reject(new Error('RapidAPI request timeout'));
+        });
+
+        req.write(JSON.stringify({
+            post_id: postId
+        }));
+        req.end();
+    });
+}
+
 // Helper function to resolve Facebook share URLs to actual video URLs
 async function resolveFacebookUrl(url) {
     const fetch = require('node-fetch');
@@ -1261,17 +1367,26 @@ async function getVideoInfo(url) {
             if (hostname.includes('instagram.com')) {
                 logger.warn(`yt-dlp failed for Instagram (likely login required), trying HTML scraping: ${ytdlpError.message}`);
 
-                // Check if it's age-restricted content
-                if (ytdlpError.message.includes('inappropriate') || ytdlpError.message.includes('unavailable for certain audiences')) {
-                    logger.error(`Instagram content is age-restricted: ${ytdlpError.message}`);
-                    throw new Error('This Instagram content is age-restricted and not available without authentication. Please ensure you are logged in to Instagram.');
-                }
-
                 try {
                     return await scrapeInstagramVideo(cleanUrl);
                 } catch (instagramError) {
-                    logger.error(`Instagram HTML scraping also failed: ${instagramError.message}`);
-                    throw new Error(`Cannot extract Instagram video. Instagram may require login: ${ytdlpError.message}`);
+                    logger.warn(`Instagram HTML scraping also failed: ${instagramError.message}`);
+
+                    // Try RapidAPI as final fallback
+                    try {
+                        logger.info('Trying RapidAPI as final fallback for Instagram video...');
+                        return await fetchInstagramViaRapidAPI(cleanUrl);
+                    } catch (rapidApiError) {
+                        logger.error(`RapidAPI fallback also failed: ${rapidApiError.message}`);
+
+                        // Check if it's age-restricted content
+                        if (ytdlpError.message.includes('inappropriate') || ytdlpError.message.includes('unavailable for certain audiences')) {
+                            logger.error(`Instagram content is age-restricted: ${ytdlpError.message}`);
+                            throw new Error('This Instagram content is age-restricted and not available without authentication. Please ensure you are logged in to Instagram.');
+                        }
+
+                        throw new Error(`Cannot extract Instagram video. Instagram may require login: ${ytdlpError.message}`);
+                    }
                 }
             }
 
