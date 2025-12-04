@@ -14,8 +14,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="google-adsense-account" content="ca-pub-1039785764922996">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='grad' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' style='stop-color:%23667eea;stop-opacity:1' /%3E%3Cstop offset='100%25' style='stop-color:%23764ba2;stop-opacity:1' /%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='100' height='100' rx='20' fill='url(%23grad)'/%3E%3Cpath d='M30 35 L30 65 L65 50 Z' fill='white'/%3E%3Cpath d='M45 55 L70 70 L70 75 L40 60 Z' fill='white' opacity='0.8'/%3E%3C/svg%3E">
-    <title>Bilibili Video Downloader - Download 哔哩哔哩 Videos Free HD 4K</title>
-    <meta name="description" content="Download Bilibili videos free in HD and 4K quality. Fast bilibili downloader, no watermark, no registration required. Download 哔哩哔哩 videos online.">
+    <title>Bilibili Video Downloader – Download 哔哩哔哩 Videos HD/4K | SaveVideoz</title>
+    <meta name="description" content="Download Bilibili (哔哩哔哩) videos in HD and 4K. SaveVideoz lets you save anime, shows and user videos as MP4 for free. Fast Bilibili downloader, no registration.">
     <meta name="keywords" content="bilibili downloader, download bilibili video, 哔哩哔哩 downloader, bilibili video downloader, chinese video downloader">
 
     <!-- Canonical URL -->
@@ -924,6 +924,21 @@
                 padding: 0 1.5rem;
             }
         }
+        /* Hide uncompiled Vue.js templates until app is ready */
+        [v-cloak] {
+            display: none;
+        }
+
+        /* Show loading spinner while Vue compiles */
+        #app:not([v-cloak]) {
+            opacity: 1;
+            transition: opacity 0.3s ease;
+        }
+
+        #app[v-cloak] {
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
     </style>
 </head>
 <body>
@@ -935,8 +950,7 @@
                 <span>Menu</span>
             </button>
             <div class="nav-links" id="navLinks">
-                <a href="/index.html" class="nav-link">Home</a>
-                <a href="/facebook-downloader.html" class="nav-link">Facebook</a>
+                <a href="/index.html" class="nav-link">Home</a>                <a href="/facebook-downloader.html" class="nav-link">Facebook</a>
                 <a href="/instagram-downloader.html" class="nav-link">Instagram</a>
                 <a href="/tiktok-downloader.html" class="nav-link">TikTok</a>
                 <a href="/twitter-downloader.html" class="nav-link">Twitter</a>
@@ -966,12 +980,12 @@
         });
     </script>
 
-    <div id="app">
+    <div id="app" v-cloak>
         <div class="container">
             <div class="header">
                 <div class="platform-icon"><i class="fas fa-play-circle"></i></div>
-                <h1 class="title">Bilibili Video Downloader</h1>
-                <p class="subtitle">Download Bilibili videos free in HD, 4K, and MP4 format</p>
+                <h1 class="title">Bilibili Video Downloader (哔哩哔哩)</h1>
+                <p class="subtitle">Save videos from Bilibili in HD and 4K quality. Paste the video link to download anime, music, and more.</p>
             </div>
 
             <div class="download-form">
@@ -1080,45 +1094,36 @@
                 </ul>
 
                 <h2>How to Download Bilibili Videos</h2>
+                <ol>
+                    <li><strong>Find the Video:</strong> Open Bilibili and find the video you want to download.</li>
+                    <li><strong>Copy the Link:</strong> Click the "Share" button on the video and then select "Copy Link".</li>
+                    <li><strong>Paste and Download:</strong> Paste the link into the input box on this page, click "Fetch Video", and then select your desired quality.</li>
+                </ol>
+
+                <h2>Features of Our Bilibili Downloader</h2>
                 <ul>
-                    <li>Open Bilibili.com and find the video you want to download</li>
-                    <li>Copy the video URL from the address bar</li>
-                    <li>Paste the URL into the input field above</li>
-                    <li>Click "Fetch Video" to analyze available formats</li>
-                    <li>Select your preferred quality (HD, 1080p, or 4K)</li>
-                    <li>Click "Download" and save the video to your device</li>
+                    <li><strong>4K Quality Support:</strong> Download Bilibili videos in stunning 4K quality when available.</li>
+                    <li><strong>Anime and Gaming Content:</strong> Perfect for saving your favorite anime episodes and gaming moments.</li>
+                    <li><strong>Subtitle Downloads:</strong> Option to download subtitles along with the video.</li>
+                    <li><strong>Fast and Free:</strong> Our service is quick, easy to use, and completely free.</li>
+                    <li><strong>No Registration Needed:</strong> Download videos without creating an account.</li>
                 </ul>
 
-                <h2>Frequently Asked Questions</h2>
+                <h2>Frequently Asked Questions (FAQ)</h2>
 
                 <div class="faq-item">
-                    <div class="faq-question">Is it free to download Bilibili videos?</div>
-                    <div class="faq-answer">Yes, our Bilibili downloader is completely free with no limitations on the number of downloads or video quality.</div>
+                    <div class="faq-question">Can I download videos that are region-locked?</div>
+                    <div class="faq-answer">Our ability to download region-locked videos may be limited. If a video is not available in your region, our tool may not be able to access it.</div>
                 </div>
 
                 <div class="faq-item">
-                    <div class="faq-question">What quality options are available?</div>
-                    <div class="faq-answer">You can download Bilibili videos in various qualities including 360p, 480p, 720p HD, 1080p Full HD, and 4K (2160p), depending on the source video's available formats.</div>
+                    <div class="faq-question">Does this tool support "Bangumi" (premium series)?</div>
+                    <div class="faq-answer">Our downloader is designed for publicly available videos. Premium or subscription-only content, such as some "Bangumi" series, cannot be downloaded.</div>
                 </div>
 
                 <div class="faq-item">
-                    <div class="faq-question">Do I need to install any software?</div>
-                    <div class="faq-answer">No, our Bilibili downloader is completely web-based. No software installation or browser extensions are required.</div>
-                </div>
-
-                <div class="faq-item">
-                    <div class="faq-question">Can I download Bilibili videos on mobile?</div>
-                    <div class="faq-answer">Yes, our downloader works perfectly on mobile devices including iOS (iPhone, iPad) and Android smartphones and tablets.</div>
-                </div>
-
-                <div class="faq-item">
-                    <div class="faq-question">What video format will I get?</div>
-                    <div class="faq-answer">Videos are downloaded primarily in MP4 format, which is universally compatible with all devices and media players.</div>
-                </div>
-
-                <div class="faq-item">
-                    <div class="faq-question">Can I download age-restricted videos?</div>
-                    <div class="faq-answer">Our downloader works best with publicly available content. Age-restricted or region-locked videos may have limitations.</div>
+                    <div class="faq-question">What is Bilibili?</div>
+                    <div class="faq-answer">Bilibili (哔哩哔哩) is a popular video sharing platform based in China, known for its extensive library of anime, gaming content, and user-generated videos.</div>
                 </div>
             </div>
         </div>
@@ -1152,6 +1157,13 @@
                 </div>
 
                 <!-- Information -->
+                <div>
+                    <h4 style="color: #667eea; margin-bottom: 1rem; font-size: 1rem; font-weight: 600;">Resources</h4>
+                    <ul style="list-style: none; font-size: 0.9rem;">
+                        <li style="margin-bottom: 0.5rem;"><a href="/articles.html" style="color: #667eea; text-decoration: none;">Platform Guides & Articles</a></li>
+                    </ul>
+                </div>
+
                 <div>
                     <h4 style="color: #667eea; margin-bottom: 1rem; font-size: 1rem; font-weight: 600;">Information</h4>
                     <ul style="list-style: none; font-size: 0.9rem;">

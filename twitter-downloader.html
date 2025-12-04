@@ -15,8 +15,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="google-adsense-account" content="ca-pub-1039785764922996">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='grad' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' style='stop-color:%23667eea;stop-opacity:1' /%3E%3Cstop offset='100%25' style='stop-color:%23764ba2;stop-opacity:1' /%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='100' height='100' rx='20' fill='url(%23grad)'/%3E%3Cpath d='M30 35 L30 65 L65 50 Z' fill='white'/%3E%3Cpath d='M45 55 L70 70 L70 75 L40 60 Z' fill='white' opacity='0.8'/%3E%3C/svg%3E">
-    <title>Twitter Video Downloader - Download X Videos & GIFs HD Free</title>
-    <meta name="description" content="Download Twitter/X videos and GIFs free in HD quality. Fast Twitter video downloader. Save videos from tweets easily. No registration, 100% free.">
+    <title>Twitter Video Downloader – Download X Videos HD | SaveVideoz</title>
+    <meta name="description" content="Download Twitter/X videos in HD. Paste the tweet link into SaveVideoz for quick MP4 downloads. Free Twitter video downloader, no login needed.">
     <meta name="keywords" content="twitter video downloader, x video downloader, download twitter video, save twitter video, twitter gif downloader, x downloader, tweet video saver">
 
     <!-- Canonical URL -->
@@ -1479,6 +1479,21 @@
                 width: 100%;
             }
         }
+        /* Hide uncompiled Vue.js templates until app is ready */
+        [v-cloak] {
+            display: none;
+        }
+
+        /* Show loading spinner while Vue compiles */
+        #app:not([v-cloak]) {
+            opacity: 1;
+            transition: opacity 0.3s ease;
+        }
+
+        #app[v-cloak] {
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
     </style>
 </head>
 <body>
@@ -1490,8 +1505,7 @@
                 <span>Menu</span>
             </button>
             <div class="nav-links" id="navLinks">
-                <a href="/index.html" class="nav-link">Home</a>
-                <a href="/facebook-downloader.html" class="nav-link">Facebook</a>
+                <a href="/index.html" class="nav-link">Home</a>                <a href="/facebook-downloader.html" class="nav-link">Facebook</a>
                 <a href="/instagram-downloader.html" class="nav-link">Instagram</a>
                 <a href="/tiktok-downloader.html" class="nav-link">TikTok</a>
                 <a href="/twitter-downloader.html" class="nav-link active">Twitter</a>
@@ -1548,12 +1562,12 @@
         });
     </script>
 
-    <div id="app">
+    <div id="app" v-cloak>
         <div class="container">
             <div class="header">
                 <div class="platform-icon"><i class="fab fa-twitter"></i></div>
-                <h1 class="title">Twitter/X Video Downloader</h1>
-                <p class="subtitle">Download Twitter and X videos free in HD quality - Fast & Easy</p>
+                <h1 class="title">Twitter (X) Video Downloader</h1>
+                <p class="subtitle">Save videos and GIFs from Twitter (now X) in HD quality. Paste the tweet link to download your video.</p>
             </div>
 
             <div class="download-form">
@@ -1638,96 +1652,37 @@
 
         <div class="content-section">
             <div class="content-section-inner">
-                <h2>Quick Answer: How to Download Twitter/X Videos</h2>
+                <h2>How to Download Twitter (X) Videos</h2>
                 <ol>
-                    <li>Copy the tweet link with the video</li>
-                    <li>Paste it in the box above</li>
-                    <li>Click "Download" - Free HD quality</li>
+                    <li><strong>Find the Tweet:</strong> Open Twitter (X) and find the tweet containing the video you want to download.</li>
+                    <li><strong>Copy the Link:</strong> Click the "Share" icon on the tweet and select "Copy Link to Tweet".</li>
+                    <li><strong>Paste and Download:</strong> Paste the tweet link into the input box on this page, click "Fetch Video", and then select your desired quality.</li>
                 </ol>
 
-                <h1>Twitter Video Downloader - Download X Videos & GIFs Free HD</h1>
-
-                <p>Need to download videos from Twitter or X? Our free Twitter video downloader makes it easy to save videos from tweets in HD quality. Whether it's Twitter or X (the rebranded platform), our downloader supports both and works seamlessly with all video content including regular videos, GIFs, and video clips.</p>
-
-                <p>Twitter doesn't provide a built-in option to download videos from tweets, which is where our downloader comes in. Save funny videos, important announcements, educational content, sports highlights, or any video shared on Twitter/X. Our tool is completely free, requires no registration, and works on all devices.</p>
-
-                <p>Download Twitter videos in MP4 format with the best available quality. Our Twitter video downloader supports HD quality downloads when available, ensuring you get the clearest version of the video. The process is simple and fast - just paste the tweet URL and download the video in seconds.</p>
-
-                <p>Our X video downloader (Twitter downloader) is regularly updated to ensure compatibility with platform changes. Whether Twitter is called X or reverts to Twitter, our tool will continue to work perfectly, providing reliable video downloads whenever you need them.</p>
-
-                <h2>Features of Our Twitter/X Video Downloader</h2>
+                <h2>Features of Our Twitter (X) Downloader</h2>
                 <ul>
-                    <li>Download videos from both Twitter and X platform</li>
-                    <li>Save Twitter videos in HD quality</li>
-                    <li>Download Twitter GIFs and convert to video</li>
-                    <li>Fast processing and instant downloads</li>
-                    <li>MP4 format compatible with all devices</li>
-                    <li>No registration or login required</li>
-                    <li>Completely free with unlimited downloads</li>
-                    <li>Works on mobile and desktop devices</li>
-                    <li>No app installation needed</li>
-                    <li>Secure and private downloading</li>
-                    <li>Support for all tweet video types</li>
-                    <li>No watermarks added to downloads</li>
+                    <li><strong>HD Video Downloads:</strong> Save Twitter videos in high definition.</li>
+                    <li><strong>GIF Support:</strong> Download animated GIFs from Twitter as MP4 files.</li>
+                    <li><strong>Fast and Reliable:</strong> Our tool is designed to be quick and easy to use.</li>
+                    <li><strong>Free to Use:</strong> Download as many Twitter videos as you want for free.</li>
+                    <li><strong>Cross-Platform:</strong> Works on any device with a web browser.</li>
                 </ul>
 
-                <h2>How to Download Twitter/X Videos</h2>
-                <ul>
-                    <li>Open Twitter/X and find the tweet with the video you want to download</li>
-                    <li>Click on the tweet to open it in full view</li>
-                    <li>Click the share icon below the tweet</li>
-                    <li>Select "Copy link to Tweet" to copy the tweet URL</li>
-                    <li>Paste the URL into the input field above</li>
-                    <li>Click "Fetch Video" to analyze the video</li>
-                    <li>Select your preferred quality option</li>
-                    <li>Click "Download" to save the video to your device</li>
-                </ul>
-
-                <h2>Why Use Our Twitter Video Downloader?</h2>
-                <p>Twitter and X are home to millions of videos daily - news clips, viral moments, sports highlights, educational content, and entertainment. Our downloader helps you save these videos for offline viewing, archiving, or sharing outside the platform. Perfect for content creators, journalists, researchers, or anyone who wants to keep important video content.</p>
-
-                <p>Our Twitter video downloader is one of the fastest and most reliable tools available. We maintain high success rates and quick processing times, ensuring you can download Twitter videos whenever you need them without hassle or delays.</p>
-
-                <h2>Frequently Asked Questions</h2>
+                <h2>Frequently Asked Questions (FAQ)</h2>
 
                 <div class="faq-item">
-                    <div class="faq-question">Is this Twitter video downloader free?</div>
-                    <div class="faq-answer">Yes, completely free with no limitations. Download as many Twitter/X videos as you want without paying anything.</div>
+                    <div class="faq-question">Can I download videos from a protected Twitter account?</div>
+                    <div class="faq-answer">No, our tool can only download videos from public tweets. We respect user privacy and do not bypass Twitter's privacy settings.</div>
                 </div>
 
                 <div class="faq-item">
-                    <div class="faq-question">Does it work with X (formerly Twitter)?</div>
-                    <div class="faq-answer">Yes, our downloader fully supports both Twitter and X. It works with videos from the rebranded X platform just as well as classic Twitter.</div>
+                    <div class="faq-question">How do I get the link to a tweet?</div>
+                    <div class="faq-answer">On the Twitter website or app, click the "Share" icon on the tweet and then choose "Copy Link to Tweet".</div>
                 </div>
 
                 <div class="faq-item">
-                    <div class="faq-question">Do I need a Twitter/X account?</div>
-                    <div class="faq-answer">You need access to Twitter/X to copy the tweet URL, but you don't need to log in to use our downloader. Public tweets can be downloaded without authentication.</div>
-                </div>
-
-                <div class="faq-item">
-                    <div class="faq-question">Can I download Twitter GIFs?</div>
-                    <div class="faq-answer">Yes, our downloader can save Twitter GIFs as video files in MP4 format that you can play on any device.</div>
-                </div>
-
-                <div class="faq-item">
-                    <div class="faq-question">What quality can I download?</div>
-                    <div class="faq-answer">Quality depends on the source video. Twitter videos can be downloaded in various qualities, typically up to HD (720p or 1080p).</div>
-                </div>
-
-                <div class="faq-item">
-                    <div class="faq-question">Can I download videos from protected accounts?</div>
-                    <div class="faq-answer">No, our downloader can only access and download videos from public tweets. Protected/private account content cannot be downloaded.</div>
-                </div>
-
-                <div class="faq-item">
-                    <div class="faq-question">Does it work on mobile phones?</div>
-                    <div class="faq-answer">Yes, our Twitter video downloader is fully mobile-optimized and works perfectly on iOS (iPhone/iPad) and Android devices.</div>
-                </div>
-
-                <div class="faq-item">
-                    <div class="faq-question">How do I get the tweet URL on mobile?</div>
-                    <div class="faq-answer">On mobile, tap the share icon on the tweet, then select "Copy link" or "Share tweet via" and choose to copy the link.</div>
+                    <div class="faq-question">Are the downloaded videos stored on your server?</div>
+                    <div class="faq-answer">No, we do not store any downloaded videos. All videos are processed on the fly and downloaded directly from Twitter's servers.</div>
                 </div>
                 </div>
             </div>
@@ -1761,6 +1716,13 @@
                 </div>
 
                 <!-- Information -->
+                <div>
+                    <h4 style="color: #667eea; margin-bottom: 1rem; font-size: 1rem; font-weight: 600;">Resources</h4>
+                    <ul style="list-style: none; font-size: 0.9rem;">
+                        <li style="margin-bottom: 0.5rem;"><a href="/articles.html" style="color: #667eea; text-decoration: none;">Platform Guides & Articles</a></li>
+                    </ul>
+                </div>
+
                 <div>
                     <h4 style="color: #667eea; margin-bottom: 1rem; font-size: 1rem; font-weight: 600;">Information</h4>
                     <ul style="list-style: none; font-size: 0.9rem;">

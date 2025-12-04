@@ -22,7 +22,9 @@
     "express-rate-limit": "^7.1.5",
     "dotenv": "^16.3.1",
     "uuid": "^9.0.1",
-    "winston": "^3.13.0"
+    "winston": "^3.13.0",
+    "redis": "^4.6.0",
+    "node-fetch": "^2.7.0"
   },
   "devDependencies": {
     "nodemon": "^3.0.1"

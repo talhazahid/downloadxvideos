@@ -170,8 +170,18 @@ const createVideoDownloaderApp = (platformFilter = null) => {
 
             async pasteFromClipboard() {
                 try {
-                    const text = await navigator.clipboard.readText();
-                    this.videoUrl = text.trim();
+                    let text = await navigator.clipboard.readText();
+                    text = text.trim();
+
+                    // Strip Bilibili title from share URLs (format: 【title】 URL)
+                    if (text.includes('bilibili.com') || text.includes('b23.tv')) {
+                        const urlMatch = text.match(/(https?:\/\/[^\s]+)/);
+                        if (urlMatch) {
+                            text = urlMatch[1];
+                        }
+                    }
+
+                    this.videoUrl = text;
                     this.error = '';
                 } catch (err) {
                     this.error = 'Failed to read clipboard. Please paste manually or allow clipboard access.';

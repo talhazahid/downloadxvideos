@@ -823,9 +823,25 @@ async function scrapeTwitchVideo(url) {
                         }
                     }
 
+                    // Get actual duration for validation
+                    let duration = 'Unknown';
+                    try {
+                        const { stdout: ytOut } = await execAsync(`yt-dlp --dump-json --no-playlist "${url}"`, { timeout: 30000 });
+                        const lines = ytOut.trim().split('\n');
+                        const jsonLine = lines.find(line => line.trim().startsWith('{'));
+                        if (jsonLine) {
+                            const info = JSON.parse(jsonLine);
+                            if (info.duration) {
+                                duration = formatDuration(info.duration);
+                            }
+                        }
+                    } catch (e) {
+                        logger.warn(`Could not get Twitch duration: ${e.message}`);
+                    }
+
                     return {
                         title: 'Twitch Clip',
-                        duration: 'Unknown',
+                        duration: duration,
                         thumbnail: finalThumbnail,
                         uploader: 'Twitch User',
                         view_count: 0,
@@ -2010,11 +2026,26 @@ app.post('/api/video/download', async (req, res) => {
                 // Use single quotes to prevent bash interpretation of special characters
                 await execAsync(`curl -L -o '${tempFile}' '${effectiveDirectUrl}'`, { timeout: 600000 }); // 10 minutes
 
-                // Check if we need to transcode (for SD quality on Instagram)
+                // Check if we need to transcode (for SD quality on Instagram or VP9 codec compatibility)
                 let processedFile = tempFile;
 
                 // If format_id is 'sd' and platform is Instagram, transcode to lower bitrate to differentiate from HD
                 const isInstagram = detectPlatform(cleanUrl) === 'Instagram' || videoInfo.platform === 'Instagram';
+
+                // Check if video uses VP9 codec (poor browser compatibility)
+                let needsVP9Transcode = false;
+                if (isInstagram && format_id !== 'audio') {
+                    try {
+                        const { stdout: probeOutput } = await execAsync(`ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of default=noprint_wrappers=1:nokey=1 '${tempFile}'`, { timeout: 30000 });
+                        const videoCodec = probeOutput.trim().toLowerCase();
+                        if (videoCodec === 'vp9') {
+                            needsVP9Transcode = true;
+                            logger.info('Detected VP9 codec - will transcode to H.264 for better compatibility');
+                        }
+                    } catch (probeErr) {
+                        logger.warn(`Failed to probe codec: ${probeErr.message}`);
+                    }
+                }
 
                 if (format_id === 'sd' && isInstagram) {
                     logger.info('Transcoding to SD quality (720p, lower bitrate)...');
@@ -2030,6 +2061,24 @@ app.post('/api/video/download', async (req, res) => {
                         logger.info('SD transcoding completed');
                     } catch (transcodeErr) {
                         logger.warn(`SD transcoding failed, using original: ${transcodeErr.message}`);
+                        // Continue with original file if transcoding fails
+                    }
+                }
+                // Transcode VP9 to H.264 for HD videos (better browser compatibility)
+                else if (needsVP9Transcode && format_id !== 'sd') {
+                    logger.info('Transcoding VP9 to H.264 for better compatibility...');
+                    const h264File = path.join(downloadsDir, `${downloadId}_h264.mp4`);
+
+                    try {
+                        // Transcode VP9 to H.264 while maintaining quality
+                        await execAsync(`ffmpeg -i '${tempFile}' -c:v libx264 -crf 23 -preset medium -c:a aac -b:a 192k -y '${h264File}'`, { timeout: 900000 }); // 15 minutes
+
+                        // Replace with transcoded version
+                        fs.unlinkSync(tempFile);
+                        processedFile = h264File;
+                        logger.info('VP9 to H.264 transcoding completed');
+                    } catch (transcodeErr) {
+                        logger.warn(`VP9 transcoding failed, using original: ${transcodeErr.message}`);
                         // Continue with original file if transcoding fails
                     }
                 }
@@ -2284,6 +2333,37 @@ app.post('/api/video/download', async (req, res) => {
 
         // Apply quality-specific processing for Instagram and other platforms
         const isInstagram = detectPlatform(cleanUrl) === 'Instagram' || videoInfo.platform === 'Instagram';
+
+        // Check if Instagram video uses VP9 codec and transcode to H.264 for better compatibility
+        if (isInstagram && format_id !== 'audio' && fileExt === '.mp4') {
+            try {
+                const { stdout: probeOutput } = await execAsync(`ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of default=noprint_wrappers=1:nokey=1 '${finalFilePath}'`, { timeout: 30000 });
+                const videoCodec = probeOutput.trim().toLowerCase();
+
+                if (videoCodec === 'vp9') {
+                    logger.info('Detected VP9 codec in yt-dlp download - transcoding to H.264 for better compatibility...');
+                    const h264TempFile = path.join(downloadsDir, `${downloadId}_h264_temp.mp4`);
+
+                    try {
+                        // Transcode VP9 to H.264 while maintaining quality
+                        await execAsync(`ffmpeg -i '${finalFilePath}' -c:v libx264 -crf 23 -preset medium -c:a aac -b:a 192k -y '${h264TempFile}'`, { timeout: 900000 }); // 15 minutes
+
+                        // Replace original with transcoded version
+                        fs.unlinkSync(finalFilePath);
+                        fs.renameSync(h264TempFile, finalFilePath);
+                        logger.info('VP9 to H.264 transcoding completed successfully');
+                    } catch (transcodeErr) {
+                        logger.warn(`VP9 transcoding failed, using original: ${transcodeErr.message}`);
+                        // Clean up temp file if it exists
+                        if (fs.existsSync(h264TempFile)) {
+                            fs.unlinkSync(h264TempFile);
+                        }
+                    }
+                }
+            } catch (probeErr) {
+                logger.warn(`Failed to probe codec: ${probeErr.message}`);
+            }
+        }
 
         if (isInstagram && format_id === 'audio') {
             logger.info('Extracting audio only for Instagram...');

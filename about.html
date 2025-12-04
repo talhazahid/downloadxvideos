@@ -366,6 +366,21 @@
                 display: none;
             }
         }
+        /* Hide uncompiled Vue.js templates until app is ready */
+        [v-cloak] {
+            display: none;
+        }
+
+        /* Show loading spinner while Vue compiles */
+        #app:not([v-cloak]) {
+            opacity: 1;
+            transition: opacity 0.3s ease;
+        }
+
+        #app[v-cloak] {
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
     </style>
 </head>
 <body>
@@ -377,8 +392,7 @@
                 <span>Menu</span>
             </button>
             <div class="nav-links" id="navLinks">
-                <a href="/index.html" class="nav-link">Home</a>
-                <a href="/about.html" class="nav-link active">About</a>
+                <a href="/index.html" class="nav-link">Home</a>                <a href="/about.html" class="nav-link active">About</a>
                 <a href="/privacy.html" class="nav-link">Privacy Policy</a>
             </div>
         </div>
@@ -512,11 +526,13 @@
     </div>
 
     <footer>
-        <p>&copy; 2024 SaveVideoz. All rights reserved.</p>
+        <p style="margin-bottom: 1rem;"><a href="/articles.html" style="color: #667eea; text-decoration: none; margin: 0 1rem;">Platform Guides</a></p>
+            <p>&copy; 2025 SaveVideoz. All rights reserved.</p>
         <p>
             <a href="/index.html">Home</a> |
             <a href="/about.html">About</a> |
-            <a href="/privacy.html">Privacy Policy</a>
+            <a href="/privacy.html">Privacy Policy</a> |
+            <a href="/terms.html">Terms of Service</a>
         </p>
     </footer>
 </body>

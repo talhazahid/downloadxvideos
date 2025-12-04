@@ -1,11 +1,9 @@
 User-agent: *
-Allow: /
-Disallow: /downloads/
-Disallow: /thumbnails/
-Disallow: /node_modules/
 Disallow: /api/
+Disallow: /downloads/
+Disallow: /node_modules/
+Disallow: /thumbnails/
 
-# Block specific bots
 User-agent: GPTBot
 Disallow: /
 

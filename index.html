@@ -14,9 +14,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="google-adsense-account" content="ca-pub-1039785764922996">
-    <title>Social Media & Video Downloader - Download TikTok, Instagram, Twitch, Bilibili, Dailymotion HD Free</title>
-    <meta name="description" content="Free video downloader for TikTok, Instagram, Facebook, Twitch, Bilibili, Dailymotion & more. Download videos without watermark in HD. Fast, easy, 100% free. No registration needed.">
-    <meta name="keywords" content="social media video downloader, download tiktok video, tiktok downloader without watermark, instagram video downloader, facebook video downloader, twitch downloader, bilibili downloader, dailymotion downloader, download instagram reels, twitter video downloader, free video downloader, HD video downloader, online video downloader">
+    <title>Free Video Downloader for TikTok, Instagram & Facebook | SaveVideoz</title>
+    <meta name="description" content="Free online video downloader for TikTok, Instagram, Facebook, Twitter, LinkedIn, Twitch, Bilibili & Dailymotion. Download videos without watermark, no signup.">
+    <meta name="keywords" content="video downloader, download tiktok, download instagram, download facebook, download twitter, social media downloader, free video downloader, hd video downloader, remove watermark">
 
     <!-- Favicon -->
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='grad' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' style='stop-color:%23667eea;stop-opacity:1' /%3E%3Cstop offset='100%25' style='stop-color:%23764ba2;stop-opacity:1' /%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='100' height='100' rx='20' fill='url(%23grad)'/%3E%3Cpath d='M30 35 L30 65 L65 50 Z' fill='white'/%3E%3Cpath d='M45 55 L70 70 L70 75 L40 60 Z' fill='white' opacity='0.8'/%3E%3C/svg%3E">
@@ -29,8 +29,8 @@
     <link rel="alternate" hreflang="x-default" href="https://savevideoz.com/">
 
     <!-- Open Graph Tags -->
-    <meta property="og:title" content="Free Video Downloader - Download Videos Online">
-    <meta property="og:description" content="Download videos from TikTok, Instagram, Facebook, Twitter, LinkedIn, Twitch, Bilibili, Dailymotion and more. Fast, free, easy to use, no registration needed.">
+    <meta property="og:title" content="Free Video Downloader - TikTok, Instagram, Facebook, Twitter & More">
+    <meta property="og:description" content="Download videos from all major social media platforms for free. No watermarks, HD quality, fast and secure. Works with TikTok, Instagram, Facebook, Twitter, LinkedIn, Twitch, Bilibili & Dailymotion.">
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://savevideoz.com/">
     <meta property="og:site_name" content="savevideoz.com">
@@ -997,6 +997,22 @@
                 line-height: 1.6;
             }
         }
+
+        /* Hide uncompiled Vue.js templates until app is ready */
+        [v-cloak] {
+            display: none;
+        }
+
+        /* Show loading spinner while Vue compiles */
+        #app:not([v-cloak]) {
+            opacity: 1;
+            transition: opacity 0.3s ease;
+        }
+
+        #app[v-cloak] {
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
     </style>
 </head>
 <body>
@@ -1008,8 +1024,7 @@
                 <span>Menu</span>
             </button>
             <div class="nav-links" id="navLinks">
-                <a href="/index.html" class="nav-link active">Home</a>
-                <a href="/facebook-downloader.html" class="nav-link">Facebook</a>
+                <a href="/index.html" class="nav-link active">Home</a>                <a href="/facebook-downloader.html" class="nav-link">Facebook</a>
                 <a href="/instagram-downloader.html" class="nav-link">Instagram</a>
                 <a href="/tiktok-downloader.html" class="nav-link">TikTok</a>
                 <a href="/twitter-downloader.html" class="nav-link">Twitter</a>
@@ -1066,7 +1081,7 @@
         });
     </script>
 
-    <div id="app">
+    <div id="app" v-cloak>
         <div class="container">
             <div class="header">
                                                 <div class="header-icons">
@@ -1078,8 +1093,8 @@
                     <i class="fas fa-gamepad header-icon"></i>
                     <i class="fab fa-bilibili header-icon"></i>
                 </div>
-                <h1 class="title">Social Media Video Downloader</h1>
-                                                <p class="subtitle">Download TikTok, Instagram, Facebook, Twitch, Bilibili, Dailymotion Videos HD Free - No Watermark</p>
+                <h1 class="title">The Ultimate All-in-One Video Downloader</h1>
+                <p class="subtitle">Save videos from all your favorite social media platforms in one place. Paste any video link to get started.</p>
             </div>
 
             <div class="download-form">
@@ -1227,59 +1242,37 @@
                     <li>Support for short URLs and video links</li>
                 </ul>
 
-                <h3>How to Download Videos Free - Universal Guide</h3>
-                <h5>Simple Step-by-Step Video Download Instructions</h5>
+                <h2>How to Download Any Video</h2>
                 <ol>
-                    <li>Copy the video URL from any supported platform (TikTok, Instagram, Facebook, Twitter, LinkedIn, Twitch, Bilibili, Dailymotion)</li>
-                    <li>Paste the URL into the input field above</li>
-                    <li>Click "Fetch Video" to analyze and extract video details</li>
-                    <li>Choose your preferred quality (SD, HD, 2K, or 4K if available)</li>
-                    <li>Click "Download" to save the video to your device instantly</li>
+                    <li><strong>Copy the Link:</strong> Go to the social media app or website and copy the link to the video you want to download.</li>
+                    <li><strong>Paste the Link:</strong> Paste the video link into the input box on this page.</li>
+                    <li><strong>Download:</strong> Click "Fetch Video" and then select your desired quality to start the download.</li>
                 </ol>
 
-                <h3>Supported Video Platforms</h3>
-                <h6>Download Videos From All Major Streaming & Social Media Platforms</h6>
+                <h2>Our Best Features</h2>
                 <ul>
-                    <li><strong>TikTok</strong> - Download TikTok videos without watermark in HD quality</li>
-                    <li><strong>Instagram</strong> - Save Instagram Reels, Stories, Posts, and IGTV videos</li>
-                    <li><strong>Facebook</strong> - Download Facebook videos, Watch videos, and live recordings</li>
-                    <li><strong>Twitter/X</strong> - Save Twitter videos and GIFs in HD quality</li>
-                    <li><strong>LinkedIn</strong> - Download LinkedIn videos for professional content archiving</li>
-                    <li><strong>Twitch</strong> - Save Twitch clips and VOD content for offline viewing</li>
-                    <li><strong>Bilibili</strong> - Download Bilibili anime, shows, and user-generated videos</li>
-                    <li><strong>Dailymotion</strong> - Save Dailymotion videos from channels and uploads</li>
+                    <li><strong>All Major Platforms:</strong> We support TikTok, Instagram, Facebook, Twitter, LinkedIn, and many more.</li>
+                    <li><strong>High-Quality Downloads:</strong> Save videos in the best quality available, up to 4K.</li>
+                    <li><strong>No Watermarks:</strong> Download videos from platforms like TikTok without the watermark.</li>
+                    <li><strong>MP4 & MP3:</strong> Save videos as MP4 files or extract the audio in MP3 format.</li>
+                    <li><strong>Completely Free:</strong> Our service is 100% free with no download limits.</li>
                 </ul>
 
-                <h2>Frequently Asked Questions</h2>
+                <h2>Frequently Asked Questions (FAQ)</h2>
 
                 <div class="faq-item">
-                    <div class="faq-question">Is this video downloader free to use?</div>
-                    <div class="faq-answer">Yes, our video downloader is completely free with no hidden costs, subscriptions, or premium plans. All features are available to everyone.</div>
+                    <div class="faq-question">Is this service really free?</div>
+                    <div class="faq-answer">Yes, our video downloader is completely free to use. We do not have any premium features or subscription plans.</div>
                 </div>
 
                 <div class="faq-item">
-                    <div class="faq-question">Do I need to register or create an account?</div>
-                    <div class="faq-answer">No registration is required. Simply paste the video URL and start downloading immediately.</div>
+                    <div class="faq-question">What platforms do you support?</div>
+                    <div class="faq-answer">We support a wide range of platforms, including TikTok, Instagram, Facebook, Twitter, LinkedIn, Twitch, Bilibili, and Dailymotion.</div>
                 </div>
 
                 <div class="faq-item">
-                    <div class="faq-question">What platforms are supported?</div>
-                    <div class="faq-answer">We support Instagram, TikTok, Twitter/X, Facebook, LinkedIn, Twitch, Bilibili, and Dailymotion. More platforms are added regularly to expand our capabilities.</div>
-                </div>
-
-                <div class="faq-item">
-                    <div class="faq-question">What video quality can I download?</div>
-                    <div class="faq-answer">You can download videos in various qualities including SD, HD (720p, 1080p), and 4K, depending on the source video's available formats.</div>
-                </div>
-
-                <div class="faq-item">
-                    <div class="faq-question">Are there any watermarks on downloaded videos?</div>
-                    <div class="faq-answer">No, our downloader provides clean video files without any additional watermarks (original platform watermarks may still be present).</div>
-                </div>
-
-                <div class="faq-item">
-                    <div class="faq-question">Is it legal to download videos?</div>
-                    <div class="faq-answer">You should only download videos that you have permission to use. Respect copyright laws and the content creator's rights.</div>
+                    <div class="faq-question">Can I use this on my mobile device?</div>
+                    <div class="faq-answer">Absolutely! Our website is fully responsive and works on all devices, including iPhones, Android phones, and tablets.</div>
                 </div>
             </div>
         </div>
@@ -1313,11 +1306,19 @@
 
                 <!-- Information -->
                 <div>
+                    <h4 style="color: #667eea; margin-bottom: 1rem; font-size: 1rem; font-weight: 600;">Resources</h4>
+                    <ul style="list-style: none; font-size: 0.9rem;">
+                        <li style="margin-bottom: 0.5rem;"><a href="/articles.html" style="color: #667eea; text-decoration: none;">Platform Guides & Articles</a></li>
+                    </ul>
+                </div>
+
+                <div>
                     <h4 style="color: #667eea; margin-bottom: 1rem; font-size: 1rem; font-weight: 600;">Information</h4>
                     <ul style="list-style: none; font-size: 0.9rem;">
+                        <li style="margin-bottom: 0.5rem;"><a href="/about.html" style="color: #667eea; text-decoration: none;">About Us</a></li>
+                        <li style="margin-bottom: 0.5rem;"><a href="/contact.html" style="color: #667eea; text-decoration: none;">Contact</a></li>
                         <li style="margin-bottom: 0.5rem;"><a href="/privacy.html" style="color: #667eea; text-decoration: none;">Privacy Policy</a></li>
-                        <li style="margin-bottom: 0.5rem;"><a href="/privacy.html" style="color: #667eea; text-decoration: none;">About Us</a></li>
-                        <li style="margin-bottom: 0.5rem;"><a href="https://mp3audioconverter.com/" target="_blank" style="color: #667eea; text-decoration: none;">Partner: MP3 Audio Converter</a></li>
+                        <li style="margin-bottom: 0.5rem;"><a href="/terms.html" style="color: #667eea; text-decoration: none;">Terms of Service</a></li>
                     </ul>
                 </div>
             </div>
