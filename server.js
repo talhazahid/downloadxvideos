@@ -1796,11 +1796,28 @@ app.post('/api/video/info', async (req, res) => {
 
 // Helper function to sanitize filename
 function sanitizeFilename(filename) {
-    return filename
+    let sanitized = filename
         .replace(/[<>:"/\\|?*\x00-\x1F#]/g, '') // Remove invalid characters including #
         .replace(/\s+/g, '_') // Replace spaces with underscores
         .replace(/\.+/g, '.') // Replace multiple dots with single dot
-        .substring(0, 200); // Limit length
+        .replace(/_+/g, '_') // Replace multiple underscores with single underscore
+        .replace(/^_|_$/g, ''); // Remove leading/trailing underscores
+
+    // Calculate byte length for UTF-8 (important for Urdu/Arabic text)
+    const encoder = new TextEncoder();
+    let bytes = encoder.encode(sanitized);
+
+    // Linux filesystem limit is 255 bytes, but we need to be more conservative
+    // to account for full path length. Keep max 150 bytes for filename.
+    if (bytes.length > 150) {
+        // Truncate character by character until we're under 150 bytes
+        while (bytes.length > 150 && sanitized.length > 0) {
+            sanitized = sanitized.substring(0, sanitized.length - 1);
+            bytes = encoder.encode(sanitized);
+        }
+    }
+
+    return sanitized || 'video'; // Fallback if sanitization results in empty string
 }
 
 // SSE endpoint for real-time download progress
@@ -2052,8 +2069,8 @@ app.post('/api/video/download', async (req, res) => {
                     const sdFile = path.join(downloadsDir, `${downloadId}_sd.mp4`);
 
                     try {
-                        // Use ffmpeg to transcode to lower bitrate (2000k for SD vs 5000k+ for HD)
-                        await execAsync(`ffmpeg -i '${tempFile}' -c:v libx264 -crf 28 -b:v 2000k -c:a aac -b:a 128k -y '${sdFile}'`, { timeout: 900000 }); // 15 minutes
+                        // Use ffmpeg to transcode to lower bitrate with optimized settings for smaller files
+                        await execAsync(`ffmpeg -i '${tempFile}' -c:v libx264 -crf 30 -preset fast -maxrate 1500k -bufsize 3000k -c:a aac -b:a 96k -y '${sdFile}'`, { timeout: 900000 }); // 15 minutes
 
                         // Replace with transcoded version
                         fs.unlinkSync(tempFile);
@@ -2070,8 +2087,8 @@ app.post('/api/video/download', async (req, res) => {
                     const h264File = path.join(downloadsDir, `${downloadId}_h264.mp4`);
 
                     try {
-                        // Transcode VP9 to H.264 while maintaining quality
-                        await execAsync(`ffmpeg -i '${tempFile}' -c:v libx264 -crf 23 -preset medium -c:a aac -b:a 192k -y '${h264File}'`, { timeout: 900000 }); // 15 minutes
+                        // Transcode VP9 to H.264 with optimized settings for smaller files and faster encoding
+                        await execAsync(`ffmpeg -i '${tempFile}' -c:v libx264 -crf 28 -preset fast -maxrate 2500k -bufsize 5000k -c:a aac -b:a 128k -y '${h264File}'`, { timeout: 900000 }); // 15 minutes
 
                         // Replace with transcoded version
                         fs.unlinkSync(tempFile);
@@ -2345,8 +2362,8 @@ app.post('/api/video/download', async (req, res) => {
                     const h264TempFile = path.join(downloadsDir, `${downloadId}_h264_temp.mp4`);
 
                     try {
-                        // Transcode VP9 to H.264 while maintaining quality
-                        await execAsync(`ffmpeg -i '${finalFilePath}' -c:v libx264 -crf 23 -preset medium -c:a aac -b:a 192k -y '${h264TempFile}'`, { timeout: 900000 }); // 15 minutes
+                        // Transcode VP9 to H.264 with optimized settings for smaller files and faster encoding
+                        await execAsync(`ffmpeg -i '${finalFilePath}' -c:v libx264 -crf 28 -preset fast -maxrate 2500k -bufsize 5000k -c:a aac -b:a 128k -y '${h264TempFile}'`, { timeout: 900000 }); // 15 minutes
 
                         // Replace original with transcoded version
                         fs.unlinkSync(finalFilePath);
