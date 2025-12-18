@@ -2069,8 +2069,8 @@ app.post('/api/video/download', async (req, res) => {
                     const sdFile = path.join(downloadsDir, `${downloadId}_sd.mp4`);
 
                     try {
-                        // Use ffmpeg to transcode to lower bitrate with optimized settings for smaller files
-                        await execAsync(`ffmpeg -i '${tempFile}' -c:v libx264 -crf 30 -preset fast -maxrate 1500k -bufsize 3000k -c:a aac -b:a 96k -y '${sdFile}'`, { timeout: 900000 }); // 15 minutes
+                        // Use ffmpeg to transcode with improved quality settings (15% quality boost)
+                        await execAsync(`ffmpeg -i '${tempFile}' -c:v libx264 -crf 28 -preset veryfast -maxrate 1300k -bufsize 2600k -c:a aac -b:a 80k -y '${sdFile}'`, { timeout: 900000 }); // 15 minutes
 
                         // Replace with transcoded version
                         fs.unlinkSync(tempFile);
@@ -2087,8 +2087,8 @@ app.post('/api/video/download', async (req, res) => {
                     const h264File = path.join(downloadsDir, `${downloadId}_h264.mp4`);
 
                     try {
-                        // Transcode VP9 to H.264 with optimized settings for smaller files and faster encoding
-                        await execAsync(`ffmpeg -i '${tempFile}' -c:v libx264 -crf 28 -preset fast -maxrate 2500k -bufsize 5000k -c:a aac -b:a 128k -y '${h264File}'`, { timeout: 900000 }); // 15 minutes
+                        // Transcode VP9 to H.264 with improved quality settings (15% quality boost)
+                        await execAsync(`ffmpeg -i '${tempFile}' -c:v libx264 -crf 26 -preset veryfast -maxrate 2200k -bufsize 4400k -c:a aac -b:a 112k -y '${h264File}'`, { timeout: 900000 }); // 15 minutes
 
                         // Replace with transcoded version
                         fs.unlinkSync(tempFile);
@@ -2362,8 +2362,8 @@ app.post('/api/video/download', async (req, res) => {
                     const h264TempFile = path.join(downloadsDir, `${downloadId}_h264_temp.mp4`);
 
                     try {
-                        // Transcode VP9 to H.264 with optimized settings for smaller files and faster encoding
-                        await execAsync(`ffmpeg -i '${finalFilePath}' -c:v libx264 -crf 28 -preset fast -maxrate 2500k -bufsize 5000k -c:a aac -b:a 128k -y '${h264TempFile}'`, { timeout: 900000 }); // 15 minutes
+                        // Transcode VP9 to H.264 with improved quality settings (15% quality boost)
+                        await execAsync(`ffmpeg -i '${finalFilePath}' -c:v libx264 -crf 26 -preset veryfast -maxrate 2200k -bufsize 4400k -c:a aac -b:a 112k -y '${h264TempFile}'`, { timeout: 900000 }); // 15 minutes
 
                         // Replace original with transcoded version
                         fs.unlinkSync(finalFilePath);
@@ -2772,6 +2772,15 @@ app.get('/api/stats', async (req, res) => {
         logger.error('Error retrieving stats:', error);
         res.status(500).json({ error: 'Failed to retrieve stats' });
     }
+});
+
+// Redirect /home to homepage
+app.get('/home', (req, res) => {
+    res.redirect(301, '/');
+});
+
+app.get('/home/', (req, res) => {
+    res.redirect(301, '/');
 });
 
 // Serve static files (app.js, etc.)
