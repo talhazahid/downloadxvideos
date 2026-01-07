@@ -9,6 +9,14 @@ const { v4: uuidv4 } = require('uuid');
 const util = require('util');
 const winston = require('winston'); // Add for better logging
 const { stats } = require('./stats');
+const instagramApi = require('./instagram-api');
+const tiktokApi = require('./tiktok-api');
+const linkedinApi = require('./linkedin-api');
+const facebookApi = require('./facebook-api');
+const twitterApi = require('./twitter-api');
+const bilibiliApi = require('./bilibili-api');
+const dailymotionApi = require('./dailymotion-api');
+const twitchApi = require('./twitch-api');
 require('dotenv').config();
 
 const app = express();
@@ -17,6 +25,31 @@ const execAsync = util.promisify(exec);
 
 // Trust proxy for rate limiting behind reverse proxy (nginx/apache)
 app.set('trust proxy', 1);
+
+function getInstagramCookiesFilePath() {
+    const configured = (process.env.INSTAGRAM_COOKIES_FILE || process.env.IG_COOKIES_FILE || '').trim();
+    if (!configured) return null;
+
+    const resolved = path.isAbsolute(configured) ? configured : path.join(__dirname, configured);
+    try {
+        if (!fs.existsSync(resolved)) return null;
+        return resolved;
+    } catch {
+        return null;
+    }
+}
+
+function getYtDlpAuthArgs(url) {
+    try {
+        const hostname = new URL(url).hostname.toLowerCase();
+        if (!hostname.includes('instagram.com')) return '';
+    } catch {
+        return '';
+    }
+
+    const cookiesPath = getInstagramCookiesFilePath();
+    return cookiesPath ? `--cookies "${cookiesPath}"` : '';
+}
 
 // Setup logging
 const logger = winston.createLogger({
@@ -41,8 +74,24 @@ if (!fs.existsSync(downloadsDir)) {
     fs.mkdirSync(downloadsDir, { recursive: true });
 }
 
-// Store active download progress
-const activeDownloads = new Map(); // downloadId -> { progress: number, status: string, clients: Set }
+// Store active download progress/state
+// downloadId -> { progress: number(0-100), status: string, filename?: string, error?: string, process?: ChildProcess, clients: Set, createdAt: number }
+const activeDownloads = new Map();
+
+function getOrCreateDownload(downloadId) {
+    if (!activeDownloads.has(downloadId)) {
+        activeDownloads.set(downloadId, {
+            progress: 0,
+            status: 'initializing',
+            filename: null,
+            error: null,
+            process: null,
+            clients: new Set(),
+            createdAt: Date.now()
+        });
+    }
+    return activeDownloads.get(downloadId);
+}
 
 // Cleanup is now handled by cron job (see cleanup.js)
 
@@ -103,6 +152,16 @@ const downloadLimiter = rateLimit({
 
 app.use('/api', apiLimiter);
 app.use('/api/video/download', downloadLimiter);
+
+// Mount self-hosted APIs (replaces RapidAPI for all platforms)
+app.use('/api/instagram', instagramApi);
+app.use('/api/tiktok', tiktokApi);
+app.use('/api/linkedin', linkedinApi);
+app.use('/api/facebook', facebookApi);
+app.use('/api/twitter', twitterApi);
+app.use('/api/bilibili', bilibiliApi);
+app.use('/api/dailymotion', dailymotionApi);
+app.use('/api/twitch', twitchApi);
 
 // Serve static files with no caching
 app.use(express.static(__dirname, {
@@ -399,7 +458,7 @@ async function scrapeFacebookVideo(url) {
         // Try method 1: Use yt-dlp with --cookies-from-browser option (works without login)
         try {
             logger.info('Trying yt-dlp with browser cookies...');
-            const { stdout } = await execAsync(`yt-dlp --dump-json --no-playlist "${url}"`, { timeout: 60000 });
+            const { stdout } = await execAsync(`yt-dlp --impersonate chrome --dump-json --no-playlist "${url}"`, { timeout: 60000 });
 
             const lines = stdout.trim().split('\n');
             const jsonLine = lines.find(line => line.trim().startsWith('{'));
@@ -558,15 +617,96 @@ async function scrapeBilibiliVideo(url) {
     try {
         logger.info(`Scraping Bilibili video from: ${url}`);
 
-        // Skip HTML scraping for Bilibili - use yt-dlp native support instead
-        // HTML scraping URLs are often time-limited and don't work reliably
-        logger.info('Using yt-dlp for Bilibili (native support)...');
-        const { stdout } = await execAsync(`yt-dlp --dump-json --no-playlist "${url}"`, { timeout: 60000 });
+        // Prefer Bilibili public APIs (more reliable on VPS than yt-dlp for Bilibili).
+        const headers = {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+            'Accept': 'application/json',
+            'Referer': 'https://www.bilibili.com/'
+        };
 
-        const lines = stdout.trim().split('\n');
-        const jsonLine = lines.find(line => line.trim().startsWith('{'));
+        // Resolve b23.tv short URLs
+        let resolvedUrl = url;
+        if (url.includes('b23.tv/')) {
+            try {
+                const head = await fetch(url, { method: 'HEAD', headers, timeout: 10000, redirect: 'follow' });
+                resolvedUrl = head.url || url;
+            } catch (e) {
+                const get = await fetch(url, { method: 'GET', headers, timeout: 15000, redirect: 'follow' });
+                resolvedUrl = get.url || url;
+            }
+        }
 
-        if (jsonLine) {
+        const parsed = new URL(resolvedUrl);
+        const bvid = parsed.pathname.match(/\/video\/(BV[0-9A-Za-z]+)/)?.[1] || parsed.searchParams.get('bvid');
+        const page = Math.max(parseInt(parsed.searchParams.get('p') || '1', 10) || 1, 1);
+        if (!bvid) throw new Error('Invalid Bilibili URL (missing BV id)');
+
+        const viewResp = await fetch(`https://api.bilibili.com/x/web-interface/view?bvid=${bvid}`, { headers, timeout: 15000 });
+        if (!viewResp.ok) throw new Error(`Bilibili view API HTTP ${viewResp.status}`);
+        const viewJson = await viewResp.json();
+        if (viewJson.code !== 0 || !viewJson.data) throw new Error(viewJson.message || 'Bilibili view API error');
+
+        const data = viewJson.data;
+        const title = data.title || 'Bilibili Video';
+        const durationSeconds = Number(data.duration) || 0;
+        const cid = (data.pages && data.pages[page - 1] && data.pages[page - 1].cid) || data.cid;
+        if (!cid) throw new Error('Bilibili view API missing cid');
+
+        let thumbnail = data.pic;
+        if (thumbnail && thumbnail.startsWith('http://')) thumbnail = thumbnail.replace('http://', 'https://');
+        let finalThumbnail = null;
+        if (thumbnail) {
+            finalThumbnail = await downloadThumbnail(thumbnail, bvid);
+            if (!finalThumbnail) finalThumbnail = thumbnail;
+        }
+
+        // Get direct MP4 URL(s) for fast downloads
+        const playResp = await fetch(
+            `https://api.bilibili.com/x/player/playurl?bvid=${bvid}&cid=${cid}&qn=64&fnval=0&fourk=0`,
+            { headers, timeout: 15000 }
+        );
+        if (!playResp.ok) throw new Error(`Bilibili playurl API HTTP ${playResp.status}`);
+        const playJson = await playResp.json();
+        const durl = playJson?.data?.durl?.[0];
+        const directUrl = durl?.url;
+        const sizeBytes = durl?.size;
+        const backups = Array.isArray(durl?.backup_url) ? durl.backup_url : [];
+
+        const formats = [];
+        if (directUrl) {
+            formats.push({
+                quality: 'HD Video',
+                format: 'MP4',
+                format_id: 'bilibili-720p',
+                direct_url: directUrl,
+                backup_urls: backups,
+                has_direct_url: true,
+                size: sizeBytes ? formatFileSize(sizeBytes) : ''
+            });
+        }
+
+        logger.info('Successfully extracted Bilibili video via Bilibili APIs');
+        return {
+            title,
+            duration: durationSeconds ? formatDuration(durationSeconds) : 'Unknown',
+            thumbnail: finalThumbnail || 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="200" height="120"%3E%3Crect fill="%23667eea" width="200" height="120"/%3E%3Ctext fill="white" font-size="16" x="50%25" y="50%25" dominant-baseline="middle" text-anchor="middle"%3ENo Preview%3C/text%3E%3C/svg%3E',
+            uploader: data.owner?.name || 'Bilibili User',
+            view_count: data.stat?.view || 0,
+            formats: formats,
+            platform: 'Bilibili',
+            id: bvid,
+            extracted_at: new Date().toISOString(),
+            extraction_method: 'bilibili_api'
+        };
+
+    } catch (error) {
+        logger.warn(`Bilibili API extraction failed, trying yt-dlp fallback: ${error.message}`);
+        try {
+            const { stdout } = await execAsync(`yt-dlp --impersonate chrome --dump-json --no-playlist "${url}"`, { timeout: 60000 });
+            const lines = stdout.trim().split('\n');
+            const jsonLine = lines.find(line => line.trim().startsWith('{'));
+            if (!jsonLine) throw new Error('Could not extract video via yt-dlp');
+
             const info = JSON.parse(jsonLine);
             logger.info('Successfully extracted Bilibili video via yt-dlp');
 
@@ -581,10 +721,7 @@ async function scrapeBilibiliVideo(url) {
             let finalThumbnail = null;
             if (thumbnail) {
                 finalThumbnail = await downloadThumbnail(thumbnail, info.id);
-                // If local download fails, use remote URL as fallback
-                if (!finalThumbnail) {
-                    finalThumbnail = thumbnail;
-                }
+                if (!finalThumbnail) finalThumbnail = thumbnail;
             }
 
             return {
@@ -599,13 +736,10 @@ async function scrapeBilibiliVideo(url) {
                 extracted_at: new Date().toISOString(),
                 extraction_method: 'yt-dlp'
             };
+        } catch (fallbackError) {
+            logger.error(`Bilibili extraction failed: ${fallbackError.message}`);
+            throw new Error(`Cannot extract Bilibili video: ${fallbackError.message}`);
         }
-
-        throw new Error('Could not extract video from Bilibili page');
-
-    } catch (error) {
-        logger.error(`Bilibili scraping failed: ${error.message}`);
-        throw new Error(`Cannot extract Bilibili video: ${error.message}`);
     }
 }
 
@@ -717,7 +851,7 @@ async function scrapeDailymotionVideo(url) {
 
         // Fallback: Try yt-dlp
         logger.info('Trying yt-dlp for Dailymotion (fallback)...');
-        const { stdout } = await execAsync(`yt-dlp --dump-json --no-playlist "${fetchUrl}"`, { timeout: 60000 });
+        const { stdout } = await execAsync(`yt-dlp --impersonate chrome --dump-json --no-playlist "${fetchUrl}"`, { timeout: 60000 });
 
         const lines = stdout.trim().split('\n');
         const jsonLine = lines.find(line => line.trim().startsWith('{'));
@@ -826,7 +960,7 @@ async function scrapeTwitchVideo(url) {
                     // Get actual duration for validation
                     let duration = 'Unknown';
                     try {
-                        const { stdout: ytOut } = await execAsync(`yt-dlp --dump-json --no-playlist "${url}"`, { timeout: 30000 });
+                        const { stdout: ytOut } = await execAsync(`yt-dlp --impersonate chrome --dump-json --no-playlist "${url}"`, { timeout: 30000 });
                         const lines = ytOut.trim().split('\n');
                         const jsonLine = lines.find(line => line.trim().startsWith('{'));
                         if (jsonLine) {
@@ -865,7 +999,7 @@ async function scrapeTwitchVideo(url) {
 
         // Fallback: Try yt-dlp
         logger.info('Trying yt-dlp for Twitch (fallback)...');
-        const { stdout } = await execAsync(`yt-dlp --dump-json --no-playlist "${url}"`, { timeout: 60000 });
+        const { stdout } = await execAsync(`yt-dlp --impersonate chrome --dump-json --no-playlist "${url}"`, { timeout: 60000 });
 
         const lines = stdout.trim().split('\n');
         const jsonLine = lines.find(line => line.trim().startsWith('{'));
@@ -1056,30 +1190,26 @@ function extractInstagramUsername(url) {
     }
 }
 
-// Helper function to fetch Instagram video via RapidAPI fallback
+// Helper function to fetch Instagram video via self-hosted API (replaces RapidAPI)
 async function fetchInstagramViaRapidAPI(url) {
-    const https = require('https');
-    const postId = extractInstagramUsername(url);
-
-    if (!postId) {
-        throw new Error('Could not extract post ID from Instagram URL');
-    }
+    const http = require('http');
 
     return new Promise((resolve, reject) => {
+        const postData = JSON.stringify({ url: url });
+
         const options = {
             method: 'POST',
-            hostname: 'instagram120.p.rapidapi.com',
-            port: null,
-            path: '/api/instagram/media',
+            hostname: 'localhost',
+            port: PORT,
+            path: '/api/instagram/links',
             headers: {
-                'x-rapidapi-key': process.env.RAPIDAPI_KEY || '',
-                'x-rapidapi-host': 'instagram120.p.rapidapi.com',
-                'Content-Type': 'application/json'
+                'Content-Type': 'application/json',
+                'Content-Length': Buffer.byteLength(postData)
             },
-            timeout: 15000
+            timeout: 30000
         };
 
-        const req = https.request(options, function (res) {
+        const req = http.request(options, function (res) {
             const chunks = [];
 
             res.on('data', function (chunk) {
@@ -1088,26 +1218,33 @@ async function fetchInstagramViaRapidAPI(url) {
 
             res.on('end', function () {
                 try {
+                    if (res.statusCode && (res.statusCode < 200 || res.statusCode >= 300)) {
+                        return reject(new Error(`Self-hosted API HTTP ${res.statusCode}`));
+                    }
+
                     const body = Buffer.concat(chunks);
                     const data = JSON.parse(body.toString());
 
-                    if (!data.result || !data.result.video_versions || data.result.video_versions.length === 0) {
-                        return reject(new Error('No video found in RapidAPI response'));
+                    // API returns an array (same format as RapidAPI)
+                    if (!Array.isArray(data) || data.length === 0 || !data[0].urls || data[0].urls.length === 0) {
+                        return reject(new Error('No video found in API response'));
                     }
 
-                    const videoUrl = data.result.video_versions[0].url;
-                    const thumbnail = data.result.image_versions2?.candidates?.[0]?.url || null;
-                    const caption = data.result.caption?.text || 'Instagram Video';
-                    const uploader = data.result.user?.full_name || 'Instagram User';
+                    const result = data[0];
+                    const videoUrl = result.urls.find(u => u?.url && String(u.url).includes('.mp4'))?.url || result.urls[0].url;
+                    const thumbnail = result.pictureUrl || null;
+                    const caption = result.meta?.title || 'Instagram Video';
+                    const uploader = result.meta?.username || 'Instagram User';
+                    const shortcode = result.meta?.shortcode || url.split('/').filter(Boolean).pop();
 
-                    logger.info(`Successfully fetched Instagram video via RapidAPI: ${caption.substring(0, 50)}`);
+                    logger.info('Successfully fetched Instagram video via self-hosted API: ' + caption.substring(0, 50));
 
                     resolve({
                         title: caption || 'Instagram Video',
-                        duration: 'Unknown',
+                        duration: result.meta?.duration || 'Unknown',
                         thumbnail: thumbnail,
                         uploader: uploader,
-                        view_count: data.result.like_count || 0,
+                        view_count: result.meta?.viewCount || result.meta?.likeCount || 0,
                         formats: [
                             {
                                 quality: 'HD Video',
@@ -1123,28 +1260,26 @@ async function fetchInstagramViaRapidAPI(url) {
                             }
                         ],
                         platform: 'Instagram',
-                        id: postId,
+                        id: shortcode,
                         extracted_at: new Date().toISOString(),
-                        extraction_method: 'rapidapi'
+                        extraction_method: 'self-hosted'
                     });
                 } catch (parseError) {
-                    reject(new Error(`RapidAPI response parse error: ${parseError.message}`));
+                    reject(new Error('Self-hosted API response parse error: ' + parseError.message));
                 }
             });
         });
 
         req.on('error', (error) => {
-            reject(new Error(`RapidAPI request failed: ${error.message}`));
+            reject(new Error('Self-hosted API request failed: ' + error.message));
         });
 
         req.on('timeout', () => {
             req.abort();
-            reject(new Error('RapidAPI request timeout'));
+            reject(new Error('Self-hosted API request timeout'));
         });
 
-        req.write(JSON.stringify({
-            post_id: postId
-        }));
+        req.write(postData);
         req.end();
     });
 }
@@ -1272,6 +1407,10 @@ async function getVideoInfo(url) {
 
         // Get hostname for checks
         const hostname = new URL(cleanUrl).hostname.toLowerCase();
+        const attempted = {
+            instagramHtml: false,
+            instagramRapidApi: false
+        };
 
         // HTML scraping FIRST for all platforms (fastest method)
         // Chinese platforms and streaming sites prioritize HTML scraping
@@ -1337,19 +1476,72 @@ async function getVideoInfo(url) {
             }
         }
 
-        // For Instagram, try HTML scraping first (yt-dlp often fails)
+        // For Instagram: yt-dlp WITHOUT cookies first (fast, free), then HTML scraping, then cookies as last resort
         if (hostname.includes('instagram.com')) {
-            logger.info('Trying Instagram HTML scraping first...');
+            logger.info('Step 1/3: Trying yt-dlp WITHOUT cookies (fast, no auth)...');
             try {
-                return await scrapeInstagramVideo(cleanUrl);
-            } catch (scrapingError) {
-                logger.warn(`Instagram HTML scraping failed, trying yt-dlp: ${scrapingError.message}`);
-                // Fall back to yt-dlp if HTML scraping fails
+                const command = `yt-dlp --impersonate chrome --dump-json --no-playlist --restrict-filenames --no-warnings "${cleanUrl}"`;
+                const { stdout } = await execAsync(command, { timeout: 30000 });
+
+                const lines = stdout.trim().split('\n');
+                const jsonLine = lines.find(line => line.trim().startsWith('{'));
+                if (jsonLine) {
+                    info = JSON.parse(jsonLine);
+                    logger.info('✅ Instagram: yt-dlp without cookies succeeded');
+                    // Process info and return (will be handled by the main flow below)
+                } else {
+                    throw new Error('No JSON output from yt-dlp');
+                }
+            } catch (ytdlpError) {
+                logger.warn(`Step 1/3 failed: yt-dlp without cookies: ${ytdlpError.message}`);
+
+                // Step 2: Try HTML scraping
+                logger.info('Step 2/3: Trying HTML scraping API (local fallback)...');
+                attempted.instagramHtml = true;
+                try {
+                    return await scrapeInstagramVideo(cleanUrl);
+                } catch (scrapingError) {
+                    logger.warn(`Step 2/3 failed: HTML scraping: ${scrapingError.message}`);
+                }
+
+                // Step 3: Try yt-dlp WITH cookies (last resort to preserve cookie quota)
+                logger.info('Step 3/3: Trying yt-dlp WITH cookies (last resort - preserving cookie quota)...');
+                attempted.instagramWithCookies = true;
+                try {
+                    const cookiesFile = process.env.INSTAGRAM_COOKIES_FILE || '';
+                    const cookiesBrowser = process.env.INSTAGRAM_COOKIES_BROWSER || '';
+
+                    let cookiesArg = '';
+                    if (cookiesBrowser) {
+                        cookiesArg = `--cookies-from-browser ${cookiesBrowser}`;
+                    } else if (cookiesFile) {
+                        cookiesArg = `--cookies "${cookiesFile}"`;
+                    } else {
+                        throw new Error('No Instagram cookies configured in .env');
+                    }
+
+                    const command = `yt-dlp --impersonate chrome ${cookiesArg} --dump-json --no-playlist --restrict-filenames --no-warnings "${cleanUrl}"`;
+                    const { stdout } = await execAsync(command, { timeout: 30000 });
+
+                    const lines = stdout.trim().split('\n');
+                    const jsonLine = lines.find(line => line.trim().startsWith('{'));
+                    if (jsonLine) {
+                        info = JSON.parse(jsonLine);
+                        logger.info('✅ Instagram: yt-dlp WITH cookies succeeded (cookie used)');
+                        // Process info and return (will be handled by the main flow below)
+                    } else {
+                        throw new Error('No JSON output from yt-dlp with cookies');
+                    }
+                } catch (cookieError) {
+                    logger.error(`Step 3/3 failed: yt-dlp with cookies: ${cookieError.message}`);
+                    throw new Error(`All Instagram download methods failed. Last error: ${cookieError.message}`);
+                }
             }
         }
 
         try {
-            const command = `yt-dlp --dump-json --no-playlist --restrict-filenames --write-subs --write-thumbnail "${cleanUrl}"`;
+            const authArgs = getYtDlpAuthArgs(cleanUrl);
+            const command = `yt-dlp --impersonate chrome ${authArgs} --dump-json --no-playlist --restrict-filenames --write-subs --write-thumbnail "${cleanUrl}"`;
 
             const { stdout, stderr } = await execAsync(command, { timeout: 180000 }); // Increased to 3 minutes
 
@@ -1367,9 +1559,105 @@ async function getVideoInfo(url) {
         } catch (ytdlpError) {
             // If yt-dlp fails for Twitter/X (age-restricted content), use third-party API
             if (hostname.includes('twitter.com') || hostname.includes('x.com')) {
-                if (ytdlpError.message.includes('No video could be found') || ytdlpError.message.includes('age') || ytdlpError.message.includes('login')) {
-                    logger.warn(`yt-dlp failed for Twitter (likely age-restricted), trying third-party API: ${ytdlpError.message}`);
+                logger.warn(`yt-dlp failed for Twitter, trying HTML scraping: ${ytdlpError.message}`);
+                try {
                     return await scrapeTwitterVideo(cleanUrl);
+                } catch (scrapingError) {
+                    logger.error(`Twitter HTML scraping failed, all methods exhausted: ${scrapingError.message}`);
+                }
+            }
+
+            // If yt-dlp fails for Facebook, try HTML scraping then custom API
+            if (hostname.includes('facebook.com') || hostname.includes('fb.watch')) {
+                logger.warn(`yt-dlp failed for Facebook, trying HTML scraping: ${ytdlpError.message}`);
+                try {
+                    return await scrapeFacebookVideo(cleanUrl);
+                } catch (scrapingError) {
+                    logger.error(`Facebook HTML scraping failed, all methods exhausted: ${scrapingError.message}`);
+                }
+            }
+
+            // If yt-dlp fails for TikTok, try custom API
+            if (hostname.includes('tiktok.com')) {
+                logger.warn(`yt-dlp failed for TikTok, trying custom API: ${ytdlpError.message}`);
+                try {
+                    const fetch = require('node-fetch');
+                    const response = await fetch(`http://localhost:${PORT}/api/tiktok/info?url=${encodeURIComponent(cleanUrl)}`);
+                    const data = await response.json();
+
+                    if (data && data[0] && data[0].urls && data[0].urls.length > 0) {
+                        logger.info('✅ TikTok: Custom API succeeded');
+                        return {
+                            title: data[0].meta.title || 'TikTok Video',
+                            duration: data[0].meta.duration ? formatDuration(data[0].meta.duration) : 'Unknown',
+                            thumbnail: data[0].pictureUrl || null,
+                            uploader: data[0].meta.username || 'Unknown',
+                            view_count: data[0].meta.viewCount || 0,
+                            formats: data[0].urls.map(u => ({ url: u.url, quality: u.quality })),
+                            platform: 'TikTok',
+                            id: data[0].meta.videoId,
+                            extracted_at: new Date().toISOString()
+                        };
+                    }
+                } catch (apiError) {
+                    logger.error(`TikTok custom API failed, all methods exhausted: ${apiError.message}`);
+                }
+            }
+
+            // If yt-dlp fails for LinkedIn, try custom API
+            if (hostname.includes('linkedin.com')) {
+                logger.warn(`yt-dlp failed for LinkedIn, trying custom API: ${ytdlpError.message}`);
+                try {
+                    const fetch = require('node-fetch');
+                    const response = await fetch(`http://localhost:${PORT}/api/linkedin/info?url=${encodeURIComponent(cleanUrl)}`);
+                    const data = await response.json();
+
+                    if (data && data[0] && data[0].urls && data[0].urls.length > 0) {
+                        logger.info('✅ LinkedIn: Custom API succeeded');
+                        return {
+                            title: data[0].meta.title || 'LinkedIn Video',
+                            duration: data[0].meta.duration ? formatDuration(data[0].meta.duration) : 'Unknown',
+                            thumbnail: data[0].pictureUrl || null,
+                            uploader: data[0].meta.username || 'Unknown',
+                            view_count: data[0].meta.viewCount || 0,
+                            formats: data[0].urls.map(u => ({ url: u.url, quality: u.quality })),
+                            platform: 'LinkedIn',
+                            id: data[0].meta.videoId,
+                            extracted_at: new Date().toISOString()
+                        };
+                    }
+                } catch (apiError) {
+                    logger.error(`LinkedIn custom API failed, all methods exhausted: ${apiError.message}`);
+                }
+            }
+
+            // If yt-dlp fails for Bilibili, try HTML scraping
+            if (hostname.includes('bilibili.com')) {
+                logger.warn(`yt-dlp failed for Bilibili, trying HTML scraping: ${ytdlpError.message}`);
+                try {
+                    return await scrapeBilibiliVideo(cleanUrl);
+                } catch (scrapingError) {
+                    logger.error(`Bilibili HTML scraping failed, all methods exhausted: ${scrapingError.message}`);
+                }
+            }
+
+            // If yt-dlp fails for Dailymotion, try HTML scraping
+            if (hostname.includes('dailymotion.com') || hostname.includes('dai.ly')) {
+                logger.warn(`yt-dlp failed for Dailymotion, trying HTML scraping: ${ytdlpError.message}`);
+                try {
+                    return await scrapeDailymotionVideo(cleanUrl);
+                } catch (scrapingError) {
+                    logger.error(`Dailymotion HTML scraping failed, all methods exhausted: ${scrapingError.message}`);
+                }
+            }
+
+            // If yt-dlp fails for Twitch, try HTML scraping
+            if (hostname.includes('twitch.tv')) {
+                logger.warn(`yt-dlp failed for Twitch, trying HTML scraping: ${ytdlpError.message}`);
+                try {
+                    return await scrapeTwitchVideo(cleanUrl);
+                } catch (scrapingError) {
+                    logger.error(`Twitch HTML scraping failed, all methods exhausted: ${scrapingError.message}`);
                 }
             }
 
@@ -1379,31 +1667,11 @@ async function getVideoInfo(url) {
                 return await scrapeYouTubeVideo(cleanUrl);
             }
 
-            // If yt-dlp fails for Instagram (login required or age-restricted), try HTML scraping as fallback
+            // Instagram errors are handled in the Instagram-specific section above (3-step cascading flow)
+            // No fallback needed here for Instagram since it's already comprehensive
             if (hostname.includes('instagram.com')) {
-                logger.warn(`yt-dlp failed for Instagram (likely login required), trying HTML scraping: ${ytdlpError.message}`);
-
-                try {
-                    return await scrapeInstagramVideo(cleanUrl);
-                } catch (instagramError) {
-                    logger.warn(`Instagram HTML scraping also failed: ${instagramError.message}`);
-
-                    // Try RapidAPI as final fallback
-                    try {
-                        logger.info('Trying RapidAPI as final fallback for Instagram video...');
-                        return await fetchInstagramViaRapidAPI(cleanUrl);
-                    } catch (rapidApiError) {
-                        logger.error(`RapidAPI fallback also failed: ${rapidApiError.message}`);
-
-                        // Check if it's age-restricted content
-                        if (ytdlpError.message.includes('inappropriate') || ytdlpError.message.includes('unavailable for certain audiences')) {
-                            logger.error(`Instagram content is age-restricted: ${ytdlpError.message}`);
-                            throw new Error('This Instagram content is age-restricted and not available without authentication. Please ensure you are logged in to Instagram.');
-                        }
-
-                        throw new Error(`Cannot extract Instagram video. Instagram may require login: ${ytdlpError.message}`);
-                    }
-                }
+                logger.error(`Instagram download failed after trying all methods: ${ytdlpError.message}`);
+                throw new Error(`Instagram download failed. This is unexpected as the 3-step flow should have handled it.`);
             }
 
             throw ytdlpError;
@@ -1593,7 +1861,7 @@ function detectPlatform(url) {
     if (hostname.includes('twitter.com') || hostname.includes('x.com')) return 'Twitter/X';
 
     // Chinese platforms
-    if (hostname.includes('bilibili.com')) return 'Bilibili';
+    if (hostname.includes('bilibili.com') || hostname.includes('b23.tv')) return 'Bilibili';
 
     // Other platforms
     if (hostname.includes('dailymotion.com') || hostname.includes('dai.ly')) return 'Dailymotion';
@@ -1717,6 +1985,7 @@ app.get('/api/health', async (req, res) => {
             message: 'Video Downloader API is running',
             timestamp: new Date().toISOString(),
             yt_dlp: ytDlpStatus,
+            instagram_cookies_configured: Boolean(getInstagramCookiesFilePath()),
             node_version: process.version,
             downloads_dir: downloadsDir,
             disk_info: diskSpace
@@ -1820,9 +2089,25 @@ function sanitizeFilename(filename) {
     return sanitized || 'video'; // Fallback if sanitization results in empty string
 }
 
-// SSE endpoint for real-time download progress
+// Download progress endpoint
+// - If client requests SSE (Accept: text/event-stream), stream progress updates.
+// - Otherwise return JSON for polling clients (Android app).
 app.get('/api/video/progress/:downloadId', (req, res) => {
     const { downloadId } = req.params;
+    const accept = (req.headers.accept || '').toLowerCase();
+    const wantsSse = accept.includes('text/event-stream');
+
+    const download = getOrCreateDownload(downloadId);
+    if (!wantsSse) {
+        const progress = Math.max(0, Math.min((download.progress || 0) / 100, 1));
+        return res.json({
+            progress,
+            status: download.status || 'unknown',
+            downloadId,
+            filename: download.filename || undefined,
+            error: download.error || undefined
+        });
+    }
 
     // Set headers for SSE
     res.setHeader('Content-Type', 'text/event-stream');
@@ -1833,12 +2118,7 @@ app.get('/api/video/progress/:downloadId', (req, res) => {
     // Send initial connection message
     res.write(`data: ${JSON.stringify({ progress: 0, status: 'connected' })}\n\n`);
 
-    // Create download tracking if it doesn't exist
-    if (!activeDownloads.has(downloadId)) {
-        activeDownloads.set(downloadId, { progress: 0, status: 'initializing', clients: new Set() });
-    }
-
-    const download = activeDownloads.get(downloadId);
+    download.clients = download.clients || new Set();
     download.clients.add(res);
 
     // Send current progress
@@ -1854,7 +2134,7 @@ app.get('/api/video/progress/:downloadId', (req, res) => {
 
 // Helper function to broadcast progress to all connected clients
 function broadcastProgress(downloadId, progress, status) {
-    const download = activeDownloads.get(downloadId);
+    const download = getOrCreateDownload(downloadId);
     if (download) {
         download.progress = progress;
         download.status = status;
@@ -1872,14 +2152,17 @@ function broadcastProgress(downloadId, progress, status) {
 // Helper function to execute yt-dlp with real-time progress tracking
 function executeYtDlpWithProgress(command, downloadId) {
     return new Promise((resolve, reject) => {
-        // Initialize progress tracking
-        activeDownloads.set(downloadId, { progress: 0, status: 'downloading', clients: activeDownloads.get(downloadId)?.clients || new Set() });
+        // Initialize progress tracking (preserve metadata/clients if already created)
+        const existing = getOrCreateDownload(downloadId);
+        existing.progress = 0;
+        existing.status = 'downloading';
 
         // Parse command string into executable and args
         const args = command.split(' ').filter(arg => arg.trim() !== '');
         const executable = args.shift();
 
         const process = spawn(executable, args, { shell: true });
+        existing.process = process;
         let stdout = '';
         let stderr = '';
 
@@ -1913,18 +2196,151 @@ function executeYtDlpWithProgress(command, downloadId) {
         });
 
         process.on('close', (code) => {
+            const entry = getOrCreateDownload(downloadId);
+            entry.process = null;
             if (code === 0) {
                 broadcastProgress(downloadId, 100, 'completed');
                 resolve({ stdout, stderr });
             } else {
+                entry.status = 'error';
+                entry.error = stderr || `Process exited with code ${code}`;
                 reject(new Error(`Process exited with code ${code}: ${stderr}`));
             }
         });
 
         process.on('error', (err) => {
+            const entry = getOrCreateDownload(downloadId);
+            entry.status = 'error';
+            entry.error = err.message;
             reject(err);
         });
     });
+}
+
+function makeUniqueFilename(baseName) {
+    const ext = path.extname(baseName);
+    const stem = path.basename(baseName, ext);
+    let candidate = baseName;
+    let counter = 1;
+    while (fs.existsSync(path.join(downloadsDir, candidate))) {
+        candidate = `${stem}_${counter}${ext}`;
+        counter += 1;
+    }
+    return candidate;
+}
+
+function buildYtDlpCommand({ cleanUrl, formatId, quality, downloadId, authArgs }) {
+    const ytdlpBase = authArgs ? `yt-dlp --impersonate chrome ${authArgs}` : 'yt-dlp --impersonate chrome';
+    const outputTemplate = `"${downloadsDir}/${downloadId}.%(ext)s"`;
+
+    const isBilibili = cleanUrl.includes('bilibili.com') || cleanUrl.includes('b23.tv');
+    const isAudio = quality === 'Audio Only' || formatId === 'audio';
+    if (isAudio) {
+        return `${ytdlpBase} -f "bestaudio" --extract-audio --audio-format mp3 --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o ${outputTemplate} "${cleanUrl}"`;
+    }
+
+    const mergeToMp4 = '--merge-output-format mp4';
+
+    // If caller explicitly requested a format, respect it (but treat "best" as yt-dlp's generic best selector).
+    // Some platforms (e.g. LinkedIn) do not support "best+bestaudio", so keep "best" as-is.
+    if (formatId) {
+        if (formatId === 'best') {
+            return `${ytdlpBase} -f "best" ${mergeToMp4} --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o ${outputTemplate} "${cleanUrl}"`;
+        }
+        return `${ytdlpBase} -f "${formatId}+bestaudio/best" ${mergeToMp4} --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o ${outputTemplate} "${cleanUrl}"`;
+    }
+
+    if (quality && typeof quality === 'string' && quality.endsWith('p')) {
+        const height = parseInt(quality.replace('p', ''), 10);
+        if (height > 0 && height <= 2160) {
+            if (isBilibili) {
+                return `${ytdlpBase} -f "bestvideo+bestaudio/best" ${mergeToMp4} --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o ${outputTemplate} "${cleanUrl}"`;
+            }
+            return `${ytdlpBase} -f "bestvideo[height=${height}][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height=${height}]+bestaudio/bestvideo[height<=${height}][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height<=${height}]+bestaudio/best[height<=${height}]" ${mergeToMp4} --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o ${outputTemplate} "${cleanUrl}"`;
+        }
+    }
+
+    if (isBilibili) {
+        return `${ytdlpBase} -f "bestvideo+bestaudio/best" ${mergeToMp4} --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o ${outputTemplate} "${cleanUrl}"`;
+    }
+
+    // Default: 720p-ish H.264 + AAC for better compatibility
+    return `${ytdlpBase} -f "bestvideo[height=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height=720]+bestaudio/bestvideo[height<=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height<=720]+bestaudio/best[height<=720]" ${mergeToMp4} --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o ${outputTemplate} "${cleanUrl}"`;
+}
+
+async function startAsyncYtDlpDownload({ downloadId, cleanUrl, formatId, quality, authArgs, finalFilename, platform }) {
+    const entry = getOrCreateDownload(downloadId);
+    entry.status = 'queued';
+    entry.progress = 0;
+    entry.filename = finalFilename;
+    entry.error = null;
+
+    const isAudio = quality === 'Audio Only' || formatId === 'audio';
+    const expectedExt = isAudio ? '.mp3' : '.mp4';
+
+    try {
+        const command = buildYtDlpCommand({ cleanUrl, formatId, quality, downloadId, authArgs });
+        await executeYtDlpWithProgress(command, downloadId);
+
+        const downloadedPath = path.join(downloadsDir, `${downloadId}${expectedExt}`);
+        let sourcePath = downloadedPath;
+        if (!fs.existsSync(sourcePath)) {
+            const files = fs.readdirSync(downloadsDir).filter(f =>
+                f.startsWith(downloadId) &&
+                !f.endsWith('.part') &&
+                !f.endsWith('.tmp') &&
+                !f.endsWith('.ytdl')
+            );
+            if (!files.length) throw new Error('Downloaded file not found after yt-dlp completion');
+            sourcePath = path.join(downloadsDir, files[0]);
+        }
+
+        const finalPath = path.join(downloadsDir, finalFilename);
+        fs.renameSync(sourcePath, finalPath);
+
+        const fileStats = fs.statSync(finalPath);
+        if (fileStats.size === 0) {
+            fs.unlinkSync(finalPath);
+            throw new Error('Downloaded empty file');
+        }
+
+        entry.status = 'completed';
+        entry.progress = 100;
+        entry.filename = finalFilename;
+        entry.error = null;
+
+        stats.trackDownload(platform.toLowerCase(), fileStats.size).catch(err => {
+            logger.warn('Failed to track stats:', err.message);
+        });
+
+        const cleanupTime = Date.now() + 3600000; // 1 hour
+        const cleanupMarker = `${finalPath}.cleanup_${downloadId}`;
+        fs.writeFileSync(cleanupMarker, cleanupTime.toString());
+
+        setTimeout(() => {
+            try {
+                if (fs.existsSync(finalPath)) fs.unlinkSync(finalPath);
+                if (fs.existsSync(cleanupMarker)) fs.unlinkSync(cleanupMarker);
+                logger.info(`Auto-cleanup completed: ${finalFilename}`);
+            } catch (cleanupError) {
+                logger.error('Cleanup error:', cleanupError);
+            }
+        }, 3600000);
+
+    } catch (error) {
+        logger.error(`Async download error for ${downloadId}:`, error);
+        entry.status = 'error';
+        entry.error = error.message || 'Download failed';
+
+        try {
+            const partials = fs.readdirSync(downloadsDir).filter(f =>
+                f.includes(downloadId) && (f.endsWith('.part') || f.endsWith('.tmp') || f.endsWith('.ytdl'))
+            );
+            partials.forEach(file => {
+                try { fs.unlinkSync(path.join(downloadsDir, file)); } catch { }
+            });
+        } catch { }
+    }
 }
 
 // Download video with enhanced validation and security
@@ -1932,6 +2348,7 @@ app.post('/api/video/download', async (req, res) => {
     let downloadId;
     try {
         const { url, format_id, quality, direct_url } = req.body;
+        const asyncRequested = req.body?.async === true || req.body?.async === 'true' || req.query?.async === '1';
 
         if (!url || typeof url !== 'string' || url.trim().length === 0) {
             return res.status(400).json({ error: 'Valid URL is required' });
@@ -1998,8 +2415,11 @@ app.post('/api/video/download', async (req, res) => {
             effectiveDirectUrl = effectiveDirectUrl.replace(/\\\//g, '/').replace(/\\\\/g, '\\');
         }
 
-        // Check video duration to prevent server overload (max 10 minutes for non-audio downloads)
-        if (quality !== 'Audio Only') {
+        const detectedPlatform = detectPlatform(cleanUrl);
+        const isAudioRequest = quality === 'Audio Only' || format_id === 'audio';
+
+        // Enforce SaveVideoz duration policy (Twitch <= 5 minutes, others <= 30 minutes)
+        if (!isAudioRequest) {
             // Parse duration from videoInfo to get seconds
             const durationStr = videoInfo.duration;
             let durationSeconds = 0;
@@ -2018,18 +2438,53 @@ app.post('/api/video/download', async (req, res) => {
                     durationSeconds = parts[0];
                 }
 
-                // Maximum allowed duration: 10 minutes (600 seconds)
-                const MAX_DURATION = 600;
-                if (durationSeconds > MAX_DURATION) {
-                    logger.warn(`Video too long: ${durationSeconds}s (max: ${MAX_DURATION}s) for IP ${req.ip}`);
+                const maxSeconds = detectedPlatform === 'Twitch' ? 300 : 1800;
+                if (durationSeconds > maxSeconds) {
+                    logger.warn(`Video too long: ${durationSeconds}s (max: ${maxSeconds}s) for IP ${req.ip}`);
                     return res.status(400).json({
-                        error: `Video is too long (${videoInfo.duration}). Maximum allowed duration is 10 minutes to prevent server overload. Please try a shorter video.`
+                        error: detectedPlatform === 'Twitch'
+                            ? 'Twitch videos must be 5 minutes or less.'
+                            : "Videos longer than 30 minutes aren't supported."
                     });
                 }
             }
         }
 
         downloadId = uuidv4();
+
+        // Async mode: return immediately and let clients poll /api/video/progress/:downloadId
+        // (Fixes "stuck at 0%" UX while yt-dlp downloads on the server.)
+        if (asyncRequested && !effectiveDirectUrl) {
+            const finalExt = isAudioRequest ? '.mp3' : '.mp4';
+            const finalFilename = makeUniqueFilename(`${sanitizedTitle}${finalExt}`);
+
+            getOrCreateDownload(downloadId).filename = finalFilename;
+
+            setImmediate(() => {
+                startAsyncYtDlpDownload({
+                    downloadId,
+                    cleanUrl,
+                    formatId: format_id,
+                    quality,
+                    authArgs: getYtDlpAuthArgs(cleanUrl),
+                    finalFilename,
+                    platform: detectedPlatform
+                });
+            });
+
+            return res.json({
+                success: true,
+                downloadId,
+                filename: finalFilename,
+                title: videoInfo.title,
+                thumbnail: videoInfo.thumbnail || null,
+                size: null,
+                size_bytes: null,
+                downloadUrl: null,
+                platform: detectedPlatform,
+                expires: new Date(Date.now() + 3600000).toISOString()
+            });
+        }
 
         // If direct_url is provided (or auto-detected), download directly and apply watermark
         if (effectiveDirectUrl) {
@@ -2039,9 +2494,45 @@ app.post('/api/video/download', async (req, res) => {
             const tempFile = path.join(downloadsDir, `${downloadId}_temp.mp4`);
 
             try {
-                // Download video from direct URL directly
-                // Use single quotes to prevent bash interpretation of special characters
-                await execAsync(`curl -L -o '${tempFile}' '${effectiveDirectUrl}'`, { timeout: 600000 }); // 10 minutes
+                const isBilibiliDirect = (() => {
+                    if (videoInfo.platform === 'Bilibili' || detectPlatform(cleanUrl) === 'Bilibili') return true;
+                    try {
+                        const host = new URL(effectiveDirectUrl).hostname.toLowerCase();
+                        return host.endsWith('akamaized.net') || host.includes('bilivideo.com') || host.includes('hdslb.com');
+                    } catch {
+                        return false;
+                    }
+                })();
+
+                const curlHeaders = isBilibiliDirect
+                    ? `-H 'Referer: https://www.bilibili.com/' -H 'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'`
+                    : '';
+
+                const backupUrls = (videoInfo.formats && videoInfo.formats[0] && Array.isArray(videoInfo.formats[0].backup_urls))
+                    ? videoInfo.formats[0].backup_urls
+                    : [];
+
+                const urlCandidates = [effectiveDirectUrl, ...backupUrls].filter(Boolean);
+                const uniqueCandidates = [...new Set(urlCandidates)];
+
+                let lastError = null;
+                let downloaded = false;
+                for (const candidateUrl of uniqueCandidates) {
+                    try {
+                        // Download video from direct URL directly
+                        // Use single quotes to prevent bash interpretation of special characters
+                        await execAsync(`curl -L ${curlHeaders} -o '${tempFile}' '${candidateUrl}'`, { timeout: 600000 }); // 10 minutes
+                        downloaded = true;
+                        break;
+                    } catch (e) {
+                        lastError = e;
+                        try { if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile); } catch {}
+                    }
+                }
+
+                if (!downloaded) {
+                    throw new Error(`Direct URL download failed: ${lastError?.message || 'unknown error'}`);
+                }
 
                 // Check if we need to transcode (for SD quality on Instagram or VP9 codec compatibility)
                 let processedFile = tempFile;
@@ -2133,7 +2624,7 @@ app.post('/api/video/download', async (req, res) => {
 
                 const fileStats = fs.statSync(finalFilePath);
                 const finalName = path.basename(finalFilePath);
-                const platform = detectPlatform(cleanUrl);
+                const platform = detectedPlatform;
 
                 res.json({
                     success: true,
@@ -2260,37 +2751,45 @@ app.post('/api/video/download', async (req, res) => {
         // For non-Reddit platforms, use yt-dlp WITHOUT watermark for maximum speed
         let command;
         const isBilibili = cleanUrl.includes('bilibili.com');
+        const isInstagramUrl = cleanUrl.includes('instagram.com');
+        const authArgs = getYtDlpAuthArgs(cleanUrl);
+        const ytdlpBase = authArgs ? `yt-dlp --impersonate chrome ${authArgs}` : 'yt-dlp --impersonate chrome';
 
         // Fallback or normal handling
         if (quality === 'Audio Only') {
-            command = `yt-dlp -f "bestaudio" --extract-audio --audio-format mp3 --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
+            command = `${ytdlpBase} -f "bestaudio" --extract-audio --audio-format mp3 --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
         } else if (format_id) {
-            // When a specific format is selected, merge it with best audio (NO watermark)
-            command = `yt-dlp -f "${format_id}+bestaudio/best" --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
+            // Instagram videos come pre-merged, use simple format selector
+            if (isInstagramUrl) {
+                command = `${ytdlpBase} -f "best" --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
+            } else {
+                // When a specific format is selected, merge it with best audio (NO watermark)
+                command = `${ytdlpBase} -f "${format_id}+bestaudio/best" --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
+            }
         } else if (quality && quality.endsWith('p')) {
             const height = parseInt(quality.replace('p', ''));
             if (height > 0 && height <= 2160) {
-                // Bilibili requires special format handling
-                if (isBilibili) {
-                    command = `yt-dlp -f "bestvideo+bestaudio/best" --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
+                // Instagram and Bilibili require simple format handling
+                if (isInstagramUrl || isBilibili) {
+                    command = `${ytdlpBase} -f "bestvideo+bestaudio/best" --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
                 } else {
                     // Download exact quality or best available below it (NO watermark)
-                    command = `yt-dlp -f "bestvideo[height=${height}][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height=${height}]+bestaudio/bestvideo[height<=${height}][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height<=${height}]+bestaudio/best[height<=${height}]" --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
+                    command = `${ytdlpBase} -f "bestvideo[height=${height}][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height=${height}]+bestaudio/bestvideo[height<=${height}][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height<=${height}]+bestaudio/best[height<=${height}]" --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
                 }
             } else {
-                // Bilibili requires special format handling
-                if (isBilibili) {
-                    command = `yt-dlp -f "bestvideo+bestaudio/best" --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
+                // Instagram and Bilibili require simple format handling
+                if (isInstagramUrl || isBilibili) {
+                    command = `${ytdlpBase} -f "bestvideo+bestaudio/best" --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
                 } else {
-                    command = `yt-dlp -f "bestvideo[height=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height=720]+bestaudio/bestvideo[height<=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height<=720]+bestaudio/best[height<=720]" --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
+                    command = `${ytdlpBase} -f "bestvideo[height=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height=720]+bestaudio/bestvideo[height<=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height<=720]+bestaudio/best[height<=720]" --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
                 }
             }
         } else {
-            // Default: download best quality - Bilibili requires special handling
-            if (isBilibili) {
-                command = `yt-dlp -f "bestvideo+bestaudio/best" --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
+            // Default: download best quality - Instagram and Bilibili require simple format handling
+            if (isInstagramUrl || isBilibili) {
+                command = `${ytdlpBase} -f "bestvideo+bestaudio/best" --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
             } else {
-                command = `yt-dlp -f "bestvideo[height=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height=720]+bestaudio/bestvideo[height<=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height<=720]+bestaudio/best[height<=720]" --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
+                command = `${ytdlpBase} -f "bestvideo[height=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height=720]+bestaudio/bestvideo[height<=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height<=720]+bestaudio/best[height<=720]" --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o "${downloadsDir}/${downloadId}.%(ext)s" "${cleanUrl}"`;
             }
         }
 
@@ -2351,34 +2850,39 @@ app.post('/api/video/download', async (req, res) => {
         // Apply quality-specific processing for Instagram and other platforms
         const isInstagram = detectPlatform(cleanUrl) === 'Instagram' || videoInfo.platform === 'Instagram';
 
-        // Check if Instagram video uses VP9 codec and transcode to H.264 for better compatibility
-        if (isInstagram && format_id !== 'audio' && fileExt === '.mp4') {
+        // Compress ALL videos from ALL platforms to ensure h264+aac and reduce file size
+        if (format_id !== 'audio' && fileExt === '.mp4') {
             try {
-                const { stdout: probeOutput } = await execAsync(`ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of default=noprint_wrappers=1:nokey=1 '${finalFilePath}'`, { timeout: 30000 });
-                const videoCodec = probeOutput.trim().toLowerCase();
+                logger.info(`Compressing ${detectedPlatform} video to h264+aac...`);
+                const compressedTempFile = path.join(downloadsDir, `${downloadId}_compressed_temp.mp4`);
 
-                if (videoCodec === 'vp9') {
-                    logger.info('Detected VP9 codec in yt-dlp download - transcoding to H.264 for better compatibility...');
-                    const h264TempFile = path.join(downloadsDir, `${downloadId}_h264_temp.mp4`);
+                // Get original file size for comparison
+                const originalStats = fs.statSync(finalFilePath);
+                const originalSizeMB = (originalStats.size / (1024 * 1024)).toFixed(2);
 
-                    try {
-                        // Transcode VP9 to H.264 with improved quality settings (15% quality boost)
-                        await execAsync(`ffmpeg -i '${finalFilePath}' -c:v libx264 -crf 26 -preset veryfast -maxrate 2200k -bufsize 4400k -c:a aac -b:a 112k -y '${h264TempFile}'`, { timeout: 900000 }); // 15 minutes
+                try {
+                    // Compress with CRF 28 for good quality/size balance
+                    // Convert ANY codec (av1, vp9, h265, etc.) to h264+aac for maximum compatibility
+                    await execAsync(`ffmpeg -i '${finalFilePath}' -c:v libx264 -crf 28 -preset veryfast -maxrate 1500k -bufsize 3000k -c:a aac -b:a 96k -y '${compressedTempFile}'`, { timeout: 900000 }); // 15 minutes
 
-                        // Replace original with transcoded version
-                        fs.unlinkSync(finalFilePath);
-                        fs.renameSync(h264TempFile, finalFilePath);
-                        logger.info('VP9 to H.264 transcoding completed successfully');
-                    } catch (transcodeErr) {
-                        logger.warn(`VP9 transcoding failed, using original: ${transcodeErr.message}`);
-                        // Clean up temp file if it exists
-                        if (fs.existsSync(h264TempFile)) {
-                            fs.unlinkSync(h264TempFile);
-                        }
+                    // Check compressed file size
+                    const compressedStats = fs.statSync(compressedTempFile);
+                    const compressedSizeMB = (compressedStats.size / (1024 * 1024)).toFixed(2);
+                    const reduction = ((1 - compressedStats.size / originalStats.size) * 100).toFixed(1);
+
+                    // Replace original with compressed version
+                    fs.unlinkSync(finalFilePath);
+                    fs.renameSync(compressedTempFile, finalFilePath);
+                    logger.info(`${detectedPlatform} video compressed: ${originalSizeMB}MB → ${compressedSizeMB}MB (${reduction}% reduction) [h264+aac]`);
+                } catch (compressErr) {
+                    logger.warn(`${detectedPlatform} compression failed, using original: ${compressErr.message}`);
+                    // Clean up temp file if it exists
+                    if (fs.existsSync(compressedTempFile)) {
+                        fs.unlinkSync(compressedTempFile);
                     }
                 }
-            } catch (probeErr) {
-                logger.warn(`Failed to probe codec: ${probeErr.message}`);
+            } catch (err) {
+                logger.warn(`${detectedPlatform} compression error: ${err.message}`);
             }
         }
 
@@ -2421,7 +2925,7 @@ app.post('/api/video/download', async (req, res) => {
             throw new Error(`Invalid file extension: ${ext}`);
         }
 
-        const platform = detectPlatform(cleanUrl);
+        const platform = detectedPlatform;
         const response = {
             success: true,
             downloadId,
