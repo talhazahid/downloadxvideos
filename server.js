@@ -2861,9 +2861,9 @@ app.post('/api/video/download', async (req, res) => {
                 const originalSizeMB = (originalStats.size / (1024 * 1024)).toFixed(2);
 
                 try {
-                    // Compress with CRF 28 for good quality/size balance
+                    // Compress with CRF 31 for smaller file sizes (25% more compression)
                     // Convert ANY codec (av1, vp9, h265, etc.) to h264+aac for maximum compatibility
-                    await execAsync(`ffmpeg -i '${finalFilePath}' -c:v libx264 -crf 28 -preset veryfast -maxrate 1500k -bufsize 3000k -c:a aac -b:a 96k -y '${compressedTempFile}'`, { timeout: 900000 }); // 15 minutes
+                    await execAsync(`ffmpeg -i '${finalFilePath}' -c:v libx264 -crf 31 -preset veryfast -maxrate 1100k -bufsize 2200k -c:a aac -b:a 80k -y '${compressedTempFile}'`, { timeout: 900000 }); // 15 minutes
 
                     // Check compressed file size
                     const compressedStats = fs.statSync(compressedTempFile);
