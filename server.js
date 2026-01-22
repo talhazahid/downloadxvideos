@@ -2271,7 +2271,12 @@ if (isBilibili) {
         return `${ytdlpBase} -f "bestvideo+bestaudio/best" ${mergeToMp4} --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o ${outputTemplate} "${cleanUrl}"`;
     }
 
-    // Default: 720p-ish H.264 + AAC for better compatibility
+    // Instagram: use best format (handles pre-merged formats)
+    if (isInstagram) {
+        return `${ytdlpBase} -f "b" ${mergeToMp4} --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o ${outputTemplate} "${cleanUrl}"`;
+    }
+
+    // Default: 720p-ish H.264 + AAC for better compatibility (all other platforms)
     return `${ytdlpBase} -f "bestvideo[height=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height=720]+bestaudio/bestvideo[height<=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height<=720]+bestaudio/best[height<=720]" ${mergeToMp4} --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o ${outputTemplate} "${cleanUrl}"`;
 }
 
