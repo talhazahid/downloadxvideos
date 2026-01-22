@@ -2313,7 +2313,7 @@ const finalPath = path.join(downloadsDir, finalFilename);
 
         // VP9 detection and transcoding for WhatsApp compatibility
         const isInstagramYtDlp = platform === 'Instagram' || detectPlatform(cleanUrl) === 'Instagram';
-        if (isInstagramYtDlp && format_id !== 'audio' && finalFilename.endsWith('.mp4')) {
+        if (isInstagramYtDlp && formatId !== 'audio' && finalFilename.endsWith('.mp4')) {
             try {
                 const { stdout: probeOutput } = await execAsync(`ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of default=noprint_wrappers=1:nokey=1 '${finalPath}'`, { timeout: 30000 });
                 const videoCodec = probeOutput.trim().toLowerCase();
