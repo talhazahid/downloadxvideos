@@ -1476,65 +1476,33 @@ async function getVideoInfo(url) {
             }
         }
 
-        // For Instagram: yt-dlp WITHOUT cookies first (fast, free), then HTML scraping, then cookies as last resort
+        // For Instagram: HTML scraping FIRST (fast, direct_url for downloads), then yt-dlp as fallback
         if (hostname.includes('instagram.com')) {
-            logger.info('Step 1/3: Trying yt-dlp WITHOUT cookies (fast, no auth)...');
+            logger.info('Step 1/2: Trying Instagram HTML scraping (fastest, gets direct_url)...');
+            attempted.instagramHtml = true;
             try {
-                const command = `yt-dlp --impersonate chrome --dump-json --no-playlist --restrict-filenames --no-warnings "${cleanUrl}"`;
-                const { stdout } = await execAsync(command, { timeout: 30000 });
+                return await scrapeInstagramVideo(cleanUrl);
+            } catch (scrapingError) {
+                logger.warn(`Step 1/2 failed: HTML scraping: ${scrapingError.message}`);
 
-                const lines = stdout.trim().split('\n');
-                const jsonLine = lines.find(line => line.trim().startsWith('{'));
-                if (jsonLine) {
-                    info = JSON.parse(jsonLine);
-                    logger.info('✅ Instagram: yt-dlp without cookies succeeded');
-                    // Process info and return (will be handled by the main flow below)
-                } else {
-                    throw new Error('No JSON output from yt-dlp');
-                }
-            } catch (ytdlpError) {
-                logger.warn(`Step 1/3 failed: yt-dlp without cookies: ${ytdlpError.message}`);
-
-                // Step 2: Try HTML scraping
-                logger.info('Step 2/3: Trying HTML scraping API (local fallback)...');
-                attempted.instagramHtml = true;
+                // Step 2: Try yt-dlp WITHOUT cookies as fallback
+                logger.info('Step 2/2: Trying yt-dlp WITHOUT cookies (fallback)...');
                 try {
-                    return await scrapeInstagramVideo(cleanUrl);
-                } catch (scrapingError) {
-                    logger.warn(`Step 2/3 failed: HTML scraping: ${scrapingError.message}`);
-                }
-
-                // Step 3: Try yt-dlp WITH cookies (last resort to preserve cookie quota)
-                logger.info('Step 3/3: Trying yt-dlp WITH cookies (last resort - preserving cookie quota)...');
-                attempted.instagramWithCookies = true;
-                try {
-                    const cookiesFile = process.env.INSTAGRAM_COOKIES_FILE || '';
-                    const cookiesBrowser = process.env.INSTAGRAM_COOKIES_BROWSER || '';
-
-                    let cookiesArg = '';
-                    if (cookiesBrowser) {
-                        cookiesArg = `--cookies-from-browser ${cookiesBrowser}`;
-                    } else if (cookiesFile) {
-                        cookiesArg = `--cookies "${cookiesFile}"`;
-                    } else {
-                        throw new Error('No Instagram cookies configured in .env');
-                    }
-
-                    const command = `yt-dlp --impersonate chrome ${cookiesArg} --dump-json --no-playlist --restrict-filenames --no-warnings "${cleanUrl}"`;
+                    const command = `yt-dlp --impersonate chrome --dump-json --no-playlist --restrict-filenames --no-warnings "${cleanUrl}"`;
                     const { stdout } = await execAsync(command, { timeout: 30000 });
 
                     const lines = stdout.trim().split('\n');
                     const jsonLine = lines.find(line => line.trim().startsWith('{'));
                     if (jsonLine) {
                         info = JSON.parse(jsonLine);
-                        logger.info('✅ Instagram: yt-dlp WITH cookies succeeded (cookie used)');
-                        // Process info and return (will be handled by the main flow below)
+                        logger.info('✅ Instagram: yt-dlp without cookies succeeded (fallback)');
+                        // Process info and continue to main flow below
                     } else {
-                        throw new Error('No JSON output from yt-dlp with cookies');
+                        throw new Error('No JSON output from yt-dlp');
                     }
-                } catch (cookieError) {
-                    logger.error(`Step 3/3 failed: yt-dlp with cookies: ${cookieError.message}`);
-                    throw new Error(`All Instagram download methods failed. Last error: ${cookieError.message}`);
+                } catch (ytdlpError) {
+                    logger.error(`Step 2/2 failed: yt-dlp without cookies: ${ytdlpError.message}`);
+                    throw new Error(`All Instagram download methods failed. Last error: ${ytdlpError.message}`);
                 }
             }
         }
