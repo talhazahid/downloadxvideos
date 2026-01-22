@@ -2292,6 +2292,7 @@ async function startAsyncYtDlpDownload({ downloadId, cleanUrl, formatId, quality
 
     try {
         const command = buildYtDlpCommand({ cleanUrl, formatId, quality, downloadId, authArgs });
+        logger.info(`[DEBUG] Built yt-dlp command for ${cleanUrl}: ${command.substring(0, 150)}...`);
         await executeYtDlpWithProgress(command, downloadId);
 
         const downloadedPath = path.join(downloadsDir, `${downloadId}${expectedExt}`);
