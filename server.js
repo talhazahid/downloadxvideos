@@ -2234,6 +2234,7 @@ function buildYtDlpCommand({ cleanUrl, formatId, quality, downloadId, authArgs }
     const outputTemplate = `"${downloadsDir}/${downloadId}.%(ext)s"`;
 
     const isBilibili = cleanUrl.includes('bilibili.com') || cleanUrl.includes('b23.tv');
+    const isInstagram = cleanUrl.includes('instagram.com');
     const isAudio = quality === 'Audio Only' || formatId === 'audio';
     if (isAudio) {
         return `${ytdlpBase} -f "bestaudio" --extract-audio --audio-format mp3 --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o ${outputTemplate} "${cleanUrl}"`;
@@ -2253,8 +2254,14 @@ function buildYtDlpCommand({ cleanUrl, formatId, quality, downloadId, authArgs }
     if (quality && typeof quality === 'string' && quality.endsWith('p')) {
         const height = parseInt(quality.replace('p', ''), 10);
         if (height > 0 && height <= 2160) {
-            if (isBilibili) {
-                return `${ytdlpBase} -f "bestvideo+bestaudio/best" ${mergeToMp4} --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o ${outputTemplate} "${cleanUrl}"`;
+if (isBilibili) {
+        return `${ytdlpBase} -f "bestvideo+bestaudio/best" ${mergeToMp4} --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o ${outputTemplate} "${cleanUrl}"`;
+    }
+    if (isInstagram) {
+        return `${ytdlpBase} -f "bestvideo[height=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height=720]+bestaudio/bestvideo[height<=720][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height<=720]+bestaudio/best[height<=720]" ${mergeToMp4} --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o ${outputTemplate} "${cleanUrl}"`;
+    }
+            if (isInstagram) {
+                return `${ytdlpBase} -f "bestvideo[height=${height}][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height=${height}]+bestaudio/bestvideo[height<=${height}][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height<=${height}]+bestaudio/best[height<=${height}]" ${mergeToMp4} --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o ${outputTemplate} "${cleanUrl}"`;
             }
             return `${ytdlpBase} -f "bestvideo[height=${height}][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height=${height}]+bestaudio/bestvideo[height<=${height}][vcodec^=avc]+bestaudio[acodec^=mp4a]/bestvideo[height<=${height}]+bestaudio/best[height<=${height}]" ${mergeToMp4} --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o ${outputTemplate} "${cleanUrl}"`;
         }
@@ -2295,8 +2302,38 @@ async function startAsyncYtDlpDownload({ downloadId, cleanUrl, formatId, quality
             sourcePath = path.join(downloadsDir, files[0]);
         }
 
-        const finalPath = path.join(downloadsDir, finalFilename);
+const finalPath = path.join(downloadsDir, finalFilename);
         fs.renameSync(sourcePath, finalPath);
+
+        // VP9 detection and transcoding for WhatsApp compatibility
+        const isInstagramYtDlp = platform === 'Instagram' || detectPlatform(cleanUrl) === 'Instagram';
+        if (isInstagramYtDlp && format_id !== 'audio' && finalFilename.endsWith('.mp4')) {
+            try {
+                const { stdout: probeOutput } = await execAsync(`ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of default=noprint_wrappers=1:nokey=1 '${finalPath}'`, { timeout: 30000 });
+                const videoCodec = probeOutput.trim().toLowerCase();
+                if (videoCodec === 'vp9') {
+                    logger.info('Detected VP9 codec in yt-dlp download - transcoding to H.264 for WhatsApp compatibility');
+                    const h264File = path.join(downloadsDir, `${downloadId}_h264.mp4`);
+
+                    try {
+                        // Transcode VP9 to H.264 with WhatsApp-compatible + compressed settings (CRF 30, 128k audio, 30fps)
+                        await execAsync(`ffmpeg -i '${finalPath}' -c:v libx264 -crf 30 -preset faster -maxrate 1200k -bufsize 2400k -r 30 -vf "scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2" -c:a aac -b:a 128k -profile:a aac_low -y '${h264File}'`, { timeout: 900000 }); // 15 minutes
+
+                        // Replace with transcoded version
+                        fs.unlinkSync(finalPath);
+                        fs.renameSync(h264File, finalPath);
+                        alreadyTranscodedToH264 = true;  // Mark that transcode was done
+                        logger.info('VP9 to H.264 transcoding completed for yt-dlp download');
+                    } catch (transcodeErr) {
+                        logger.warn(`VP9 transcoding failed for yt-dlp download, using original: ${transcodeErr.message}`);
+                        if (fs.existsSync(h264File)) fs.unlinkSync(h264File);
+                        // Continue with original file if transcoding fails
+                    }
+                }
+            } catch (probeErr) {
+                logger.warn(`Failed to probe codec for yt-dlp download: ${probeErr.message}`);
+            }
+        }
 
         const fileStats = fs.statSync(finalPath);
         if (fileStats.size === 0) {
@@ -2346,6 +2383,7 @@ async function startAsyncYtDlpDownload({ downloadId, cleanUrl, formatId, quality
 // Download video with enhanced validation and security
 app.post('/api/video/download', async (req, res) => {
     let downloadId;
+    let alreadyTranscodedToH264 = false;  // Track if VP9→H.264 transcode was done to prevent double compression
     try {
         const { url, format_id, quality, direct_url } = req.body;
         const asyncRequested = req.body?.async === true || req.body?.async === 'true' || req.query?.async === '1';
@@ -2560,8 +2598,8 @@ app.post('/api/video/download', async (req, res) => {
                     const sdFile = path.join(downloadsDir, `${downloadId}_sd.mp4`);
 
                     try {
-                        // Use ffmpeg to transcode with improved quality settings (15% quality boost)
-                        await execAsync(`ffmpeg -i '${tempFile}' -c:v libx264 -crf 28 -preset veryfast -maxrate 1300k -bufsize 2600k -c:a aac -b:a 80k -y '${sdFile}'`, { timeout: 900000 }); // 15 minutes
+                        // Use ffmpeg to transcode with WhatsApp-compatible + compressed settings (CRF 30, 128k audio, 30fps, max 720p)
+                        await execAsync(`ffmpeg -i '${tempFile}' -c:v libx264 -crf 30 -preset faster -maxrate 1000k -bufsize 2000k -r 30 -vf "scale='min(1280,iw)':'min(720,ih)':force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2" -c:a aac -b:a 128k -profile:a aac_low -y '${sdFile}'`, { timeout: 900000 }); // 15 minutes
 
                         // Replace with transcoded version
                         fs.unlinkSync(tempFile);
@@ -2578,8 +2616,8 @@ app.post('/api/video/download', async (req, res) => {
                     const h264File = path.join(downloadsDir, `${downloadId}_h264.mp4`);
 
                     try {
-                        // Transcode VP9 to H.264 with improved quality settings (15% quality boost)
-                        await execAsync(`ffmpeg -i '${tempFile}' -c:v libx264 -crf 26 -preset veryfast -maxrate 2200k -bufsize 4400k -c:a aac -b:a 112k -y '${h264File}'`, { timeout: 900000 }); // 15 minutes
+                        // Transcode VP9 to H.264 with WhatsApp-compatible + compressed settings (CRF 30, 128k audio, 30fps)
+                        await execAsync(`ffmpeg -i '${tempFile}' -c:v libx264 -crf 30 -preset faster -maxrate 1200k -bufsize 2400k -r 30 -vf "scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2" -c:a aac -b:a 128k -profile:a aac_low -y '${h264File}'`, { timeout: 900000 }); // 15 minutes
 
                         // Replace with transcoded version
                         fs.unlinkSync(tempFile);
@@ -2847,11 +2885,42 @@ app.post('/api/video/download', async (req, res) => {
             throw new Error('File path does not exist after download');
         }
 
+        // VP9 detection and transcoding for WhatsApp compatibility (for synchronous yt-dlp downloads)
+        const isInstagramSync = detectPlatform(cleanUrl) === 'Instagram' || videoInfo.platform === 'Instagram';
+        if (isInstagramSync && format_id !== 'audio' && fileExt === '.mp4') {
+            try {
+                const { stdout: probeOutput } = await execAsync(`ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of default=noprint_wrappers=1:nokey=1 '${finalFilePath}'`, { timeout: 30000 });
+                const videoCodec = probeOutput.trim().toLowerCase();
+                if (videoCodec === 'vp9') {
+                    logger.info('Detected VP9 codec in synchronous yt-dlp download - transcoding to H.264 for WhatsApp compatibility');
+                    const h264File = path.join(downloadsDir, `${downloadId}_h264.mp4`);
+
+                    try {
+                        // Transcode VP9 to H.264 with WhatsApp-compatible + compressed settings (CRF 30, 128k audio, 30fps)
+                        await execAsync(`ffmpeg -i '${finalFilePath}' -c:v libx264 -crf 30 -preset faster -maxrate 1200k -bufsize 2400k -r 30 -vf "scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2" -c:a aac -b:a 128k -profile:a aac_low -y '${h264File}'`, { timeout: 900000 }); // 15 minutes
+
+                        // Replace with transcoded version
+                        fs.unlinkSync(finalFilePath);
+                        fs.renameSync(h264File, finalFilePath);
+                        alreadyTranscodedToH264 = true;  // Mark that transcode was done
+                        logger.info('VP9 to H.264 transcoding completed for synchronous yt-dlp download');
+                    } catch (transcodeErr) {
+                        logger.warn(`VP9 transcoding failed for synchronous download, using original: ${transcodeErr.message}`);
+                        if (fs.existsSync(h264File)) fs.unlinkSync(h264File);
+                        // Continue with original file if transcoding fails
+                    }
+                }
+            } catch (probeErr) {
+                logger.warn(`Failed to probe codec for synchronous download: ${probeErr.message}`);
+            }
+        }
+
         // Apply quality-specific processing for Instagram and other platforms
         const isInstagram = detectPlatform(cleanUrl) === 'Instagram' || videoInfo.platform === 'Instagram';
 
         // Compress ALL videos from ALL platforms to ensure h264+aac and reduce file size
-        if (format_id !== 'audio' && fileExt === '.mp4') {
+        // SKIP if Instagram VP9 was already transcoded to H.264 to prevent double compression
+        if (format_id !== 'audio' && fileExt === '.mp4' && !alreadyTranscodedToH264) {
             try {
                 logger.info(`Compressing ${detectedPlatform} video to h264+aac...`);
                 const compressedTempFile = path.join(downloadsDir, `${downloadId}_compressed_temp.mp4`);
@@ -2861,9 +2930,9 @@ app.post('/api/video/download', async (req, res) => {
                 const originalSizeMB = (originalStats.size / (1024 * 1024)).toFixed(2);
 
                 try {
-                    // Compress with CRF 31 for smaller file sizes (25% more compression)
+                    // Compress with WhatsApp-compatible settings (CRF 31 for small files, 128k audio, 30fps, max 1920x1080)
                     // Convert ANY codec (av1, vp9, h265, etc.) to h264+aac for maximum compatibility
-                    await execAsync(`ffmpeg -i '${finalFilePath}' -c:v libx264 -crf 31 -preset veryfast -maxrate 1100k -bufsize 2200k -c:a aac -b:a 80k -y '${compressedTempFile}'`, { timeout: 900000 }); // 15 minutes
+                    await execAsync(`ffmpeg -i '${finalFilePath}' -c:v libx264 -crf 31 -preset veryfast -maxrate 1100k -bufsize 2200k -r 30 -vf "scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2" -c:a aac -b:a 128k -profile:a aac_low -y '${compressedTempFile}'`, { timeout: 900000 }); // 15 minutes
 
                     // Check compressed file size
                     const compressedStats = fs.statSync(compressedTempFile);
