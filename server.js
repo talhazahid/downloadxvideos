@@ -17,6 +17,7 @@ const twitterApi = require('./twitter-api');
 const bilibiliApi = require('./bilibili-api');
 const dailymotionApi = require('./dailymotion-api');
 const twitchApi = require('./twitch-api');
+const whatsappService = require('./whatsapp-service');
 require('dotenv').config();
 
 const app = express();
@@ -1478,31 +1479,57 @@ async function getVideoInfo(url) {
 
         // For Instagram: HTML scraping FIRST (fast, direct_url for downloads), then yt-dlp as fallback
         if (hostname.includes('instagram.com')) {
-            logger.info('Step 1/2: Trying Instagram HTML scraping (fastest, gets direct_url)...');
+            logger.info('Step 1/3: Trying Instagram HTML scraping (fastest, gets direct_url)...');
             attempted.instagramHtml = true;
             try {
                 return await scrapeInstagramVideo(cleanUrl);
             } catch (scrapingError) {
-                logger.warn(`Step 1/2 failed: HTML scraping: ${scrapingError.message}`);
+                logger.warn(`Step 1/3 failed: HTML scraping: ${scrapingError.message}`);
 
                 // Step 2: Try yt-dlp WITHOUT cookies as fallback
-                logger.info('Step 2/2: Trying yt-dlp WITHOUT cookies (fallback)...');
+                logger.info('Step 2/3: Trying yt-dlp WITHOUT cookies (fallback)...');
                 try {
-                    const command = `yt-dlp --impersonate chrome --dump-json --no-playlist --restrict-filenames --no-warnings "${cleanUrl}"`;
+                    const command = `yt-dlp --dump-json --no-playlist --restrict-filenames --no-warnings "${cleanUrl}"`;
                     const { stdout } = await execAsync(command, { timeout: 30000 });
 
                     const lines = stdout.trim().split('\n');
                     const jsonLine = lines.find(line => line.trim().startsWith('{'));
                     if (jsonLine) {
                         info = JSON.parse(jsonLine);
-                        logger.info('✅ Instagram: yt-dlp without cookies succeeded (fallback)');
+                        logger.info('✅ Instagram: yt-dlp without cookies succeeded (Step 2/3)');
                         // Process info and continue to main flow below
                     } else {
                         throw new Error('No JSON output from yt-dlp');
                     }
                 } catch (ytdlpError) {
-                    logger.error(`Step 2/2 failed: yt-dlp without cookies: ${ytdlpError.message}`);
-                    throw new Error(`All Instagram download methods failed. Last error: ${ytdlpError.message}`);
+                    logger.warn(`Step 2/3 failed: yt-dlp without cookies: ${ytdlpError.message}`);
+
+                    // Step 3: Try yt-dlp WITH cookies (final fallback)
+                    logger.info('Step 3/3: Trying yt-dlp WITH cookies (final fallback for restricted content)...');
+                    try {
+                        const cookiesPath = path.join(__dirname, 'instagram_cookies.txt');
+                        const cookiesArg = fs.existsSync(cookiesPath) ? `--cookies "${cookiesPath}"` : '';
+
+                        if (!cookiesArg) {
+                            throw new Error('Cookies file not found');
+                        }
+
+                        const commandWithCookies = `yt-dlp ${cookiesArg} --dump-json --no-playlist --restrict-filenames --no-warnings "${cleanUrl}"`;
+                        const { stdout: cookieStdout } = await execAsync(commandWithCookies, { timeout: 30000 });
+
+                        const lines = cookieStdout.trim().split('\n');
+                        const jsonLine = lines.find(line => line.trim().startsWith('{'));
+                        if (jsonLine) {
+                            info = JSON.parse(jsonLine);
+                            logger.info('✅ Instagram: yt-dlp with cookies succeeded (Step 3/3)');
+                            // Process info and continue to main flow below
+                        } else {
+                            throw new Error('No JSON output from yt-dlp with cookies');
+                        }
+                    } catch (cookieError) {
+                        logger.error(`Step 3/3 failed: yt-dlp with cookies: ${cookieError.message}`);
+                        throw new Error(`All Instagram download methods failed. Last error: ${cookieError.message}`);
+                    }
                 }
             }
         }
@@ -1561,7 +1588,7 @@ async function getVideoInfo(url) {
                             thumbnail: data[0].pictureUrl || null,
                             uploader: data[0].meta.username || 'Unknown',
                             view_count: data[0].meta.viewCount || 0,
-                            formats: data[0].urls.map(u => ({ url: u.url, quality: u.quality })),
+                            formats: data[0].urls.map(u => ({ direct_url: u.url, quality: u.quality })),
                             platform: 'TikTok',
                             id: data[0].meta.videoId,
                             extracted_at: new Date().toISOString()
@@ -1969,7 +1996,7 @@ app.get('/api/check-setup', async (req, res) => {
     try {
         const ytDlpStatus = await checkYtDlp();
         const pythonCheck = await execAsync('python3 --version').catch(() => ({ stdout: 'Not found' }));
-        
+
         res.json({
             yt_dlp: ytDlpStatus,
             python: pythonCheck.stdout.trim(),
@@ -1981,6 +2008,176 @@ app.get('/api/check-setup', async (req, res) => {
         logger.error('Setup check error:', error);
         res.status(500).json({ error: 'Failed to check setup', details: error.message });
     }
+});
+
+// WhatsApp Setup Routes
+app.get('/whatsapp-setup', (req, res) => {
+    const qrCode = whatsappService.getQRCode();
+
+    if (!qrCode) {
+        res.send(`
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <title>WhatsApp Setup - SaveVideosPK</title>
+                <meta name="viewport" content="width=device-width, initial-scale=1">
+                <meta http-equiv="refresh" content="3">
+                <style>
+                    body {
+                        font-family: Arial, sans-serif;
+                        display: flex;
+                        flex-direction: column;
+                        align-items: center;
+                        justify-content: center;
+                        min-height: 100vh;
+                        margin: 0;
+                        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                        color: white;
+                        text-align: center;
+                    }
+                    .loader {
+                        border: 5px solid #f3f3f3;
+                        border-top: 5px solid #25D366;
+                        border-radius: 50%;
+                        width: 50px;
+                        height: 50px;
+                        animation: spin 1s linear infinite;
+                        margin: 20px auto;
+                    }
+                    @keyframes spin {
+                        0% { transform: rotate(0deg); }
+                        100% { transform: rotate(360deg); }
+                    }
+                </style>
+            </head>
+            <body>
+                <h1>🔄 Initializing WhatsApp...</h1>
+                <div class="loader"></div>
+                <p>Waiting for QR code... This page will refresh automatically.</p>
+            </body>
+            </html>
+        `);
+        return;
+    }
+
+    res.send(`
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <title>WhatsApp QR Code - SaveVideosPK</title>
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <style>
+                body {
+                    font-family: Arial, sans-serif;
+                    display: flex;
+                    flex-direction: column;
+                    align-items: center;
+                    justify-content: center;
+                    min-height: 100vh;
+                    margin: 0;
+                    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                    color: white;
+                }
+                .container {
+                    background: white;
+                    padding: 40px;
+                    border-radius: 20px;
+                    box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+                    text-align: center;
+                    max-width: 500px;
+                }
+                h1 {
+                    color: #333;
+                    margin-top: 0;
+                }
+                .qr-code {
+                    margin: 30px 0;
+                    padding: 20px;
+                    background: white;
+                    border-radius: 10px;
+                    display: inline-block;
+                }
+                .qr-code img {
+                    max-width: 100%;
+                    height: auto;
+                }
+                .instructions {
+                    color: #666;
+                    text-align: left;
+                    margin-top: 20px;
+                }
+                .instructions ol {
+                    padding-left: 20px;
+                }
+                .instructions li {
+                    margin: 10px 0;
+                }
+                .badge {
+                    background: #25D366;
+                    color: white;
+                    padding: 5px 15px;
+                    border-radius: 20px;
+                    font-size: 14px;
+                    display: inline-block;
+                    margin-bottom: 20px;
+                }
+                .success {
+                    background: #4CAF50;
+                    color: white;
+                    padding: 20px;
+                    border-radius: 10px;
+                    margin: 20px;
+                }
+            </style>
+        </head>
+        <body>
+            <div class="container" id="content">
+                <div class="badge">🤖 SaveVideosPK Monitor</div>
+                <h1>📱 Scan QR Code</h1>
+                <div class="qr-code">
+                    <img src="${qrCode}" alt="WhatsApp QR Code">
+                </div>
+                <div class="instructions">
+                    <strong>How to scan:</strong>
+                    <ol>
+                        <li>Open <strong>WhatsApp</strong> on your phone</li>
+                        <li>Go to <strong>Settings</strong> > <strong>Linked Devices</strong></li>
+                        <li>Tap <strong>"Link a Device"</strong></li>
+                        <li>Scan this QR code</li>
+                    </ol>
+                    <p style="color: #999; font-size: 12px; margin-top: 20px;">
+                        This page will update automatically after successful authentication.
+                    </p>
+                </div>
+            </div>
+            <script>
+                // Auto-refresh every 3 seconds to check if authenticated
+                setInterval(() => {
+                    fetch('/api/whatsapp/status')
+                        .then(r => r.json())
+                        .then(data => {
+                            if (data.ready) {
+                                document.getElementById('content').innerHTML = \`
+                                    <div class="success">
+                                        <h1>✅ Connected!</h1>
+                                        <p>WhatsApp is now linked to your monitoring system.</p>
+                                        <p>You can close this window now.</p>
+                                    </div>
+                                \`;
+                            } else if (!data.hasQR) {
+                                location.reload();
+                            }
+                        })
+                        .catch(() => {});
+                }, 3000);
+            </script>
+        </body>
+        </html>
+    `);
+});
+
+app.get('/api/whatsapp/status', (req, res) => {
+    res.json(whatsappService.getStatus());
 });
 
 // Get video information with validation
@@ -2167,7 +2364,9 @@ function executeYtDlpWithProgress(command, downloadId) {
             const entry = getOrCreateDownload(downloadId);
             entry.process = null;
             if (code === 0) {
-                broadcastProgress(downloadId, 100, 'completed');
+                // yt-dlp has finished, but follow-up work (rename/transcode)
+                // may still be running. Avoid signaling "completed" too early.
+                broadcastProgress(downloadId, 99, 'merging');
                 resolve({ stdout, stderr });
             } else {
                 entry.status = 'error';
@@ -2279,33 +2478,64 @@ async function startAsyncYtDlpDownload({ downloadId, cleanUrl, formatId, quality
 const finalPath = path.join(downloadsDir, finalFilename);
         fs.renameSync(sourcePath, finalPath);
 
-        // VP9 detection and transcoding for WhatsApp compatibility
+        // VP9 detection and transcoding for WhatsApp compatibility (MANDATORY for Instagram to ensure Baseline profile)
         const isInstagramYtDlp = platform === 'Instagram' || detectPlatform(cleanUrl) === 'Instagram';
         if (isInstagramYtDlp && formatId !== 'audio' && finalFilename.endsWith('.mp4')) {
+            let probeError = null;
+            let videoCodec = null;
             try {
                 const { stdout: probeOutput } = await execAsync(`ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of default=noprint_wrappers=1:nokey=1 '${finalPath}'`, { timeout: 30000 });
-                const videoCodec = probeOutput.trim().toLowerCase();
-                if (videoCodec === 'vp9') {
-                    logger.info('Detected VP9 codec in yt-dlp download - transcoding to H.264 for WhatsApp compatibility');
-                    const h264File = path.join(downloadsDir, `${downloadId}_h264.mp4`);
-
-                    try {
-                        // Transcode VP9 to H.264 with WhatsApp-compatible + compressed settings (CRF 30, 128k audio, 30fps)
-                        await execAsync(`ffmpeg -i '${finalPath}' -c:v libx264 -crf 30 -preset faster -maxrate 1200k -bufsize 2400k -r 30 -vf "scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2" -c:a aac -b:a 128k -profile:a aac_low -y '${h264File}'`, { timeout: 900000 }); // 15 minutes
-
-                        // Replace with transcoded version
-                        fs.unlinkSync(finalPath);
-                        fs.renameSync(h264File, finalPath);
-                        alreadyTranscodedToH264 = true;  // Mark that transcode was done
-                        logger.info('VP9 to H.264 transcoding completed for yt-dlp download');
-                    } catch (transcodeErr) {
-                        logger.warn(`VP9 transcoding failed for yt-dlp download, using original: ${transcodeErr.message}`);
-                        if (fs.existsSync(h264File)) fs.unlinkSync(h264File);
-                        // Continue with original file if transcoding fails
-                    }
-                }
+                videoCodec = probeOutput.trim().toLowerCase();
+                logger.info(`Instagram video detected codec: ${videoCodec}`);
             } catch (probeErr) {
-                logger.warn(`Failed to probe codec for yt-dlp download: ${probeErr.message}`);
+                probeError = probeErr;
+                logger.warn(`Failed to probe codec for Instagram: ${probeErr.message}`);
+            }
+
+            // For Instagram, ALWAYS transcode to ensure Baseline profile (H.264) for WhatsApp compatibility
+            // even if we can't probe the codec, transcode to be safe
+            const shouldTranscode = videoCodec === 'vp9' || probeError !== null || videoCodec === 'av1' || videoCodec === 'h265' || videoCodec === 'hevc';
+            if (shouldTranscode) {
+                if (videoCodec === 'vp9') {
+                    logger.info('Detected VP9 codec in Instagram yt-dlp download - transcoding to H.264 Baseline for WhatsApp');
+                } else if (probeError) {
+                    logger.info('Could not detect codec in Instagram download - transcoding to H.264 Baseline to ensure compatibility');
+                } else {
+                    logger.info(`Transcoding Instagram ${videoCodec} to H.264 Baseline for WhatsApp compatibility`);
+                }
+
+                const h264File = path.join(downloadsDir, `${downloadId}_h264.mp4`);
+                const transcodingMarker = `${finalPath}.transcoding`;
+
+                try {
+                    // Create transcoding marker to prevent file from being served during transcoding
+                    fs.writeFileSync(transcodingMarker, Date.now().toString());
+
+                    // Transcode to H.264 Baseline with WhatsApp-compatible settings (CRF 30, 128k audio, 30fps, movflags)
+                    const transcodeCmd = `ffmpeg -i '${finalPath}' -c:v libx264 -profile:v baseline -level 3.1 -crf 30 -preset faster -maxrate 1200k -bufsize 2400k -r 30 -vf "scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2" -c:a aac -b:a 128k -profile:a aac_low -movflags +faststart -y '${h264File}'`;
+                    logger.info('Starting Instagram H.264 Baseline transcoding...');
+                    await execAsync(transcodeCmd, { timeout: 900000 }); // 15 minutes
+
+                    // Verify transcoded file exists and has content
+                    if (!fs.existsSync(h264File) || fs.statSync(h264File).size === 0) {
+                        throw new Error('Transcoded file is empty or missing');
+                    }
+
+                    // Replace with transcoded version
+                    fs.unlinkSync(finalPath);
+                    fs.renameSync(h264File, finalPath);
+                    alreadyTranscodedToH264 = true;
+                    logger.info('Instagram VP9→H.264 Baseline transcoding completed successfully');
+
+                    // Remove transcoding marker - file is now safe to serve
+                    try { fs.unlinkSync(transcodingMarker); } catch {}
+                } catch (transcodeErr) {
+                    logger.error(`CRITICAL: Instagram H.264 transcoding FAILED: ${transcodeErr.message}`);
+                    try { if (fs.existsSync(h264File)) fs.unlinkSync(h264File); } catch {}
+                    try { if (fs.existsSync(transcodingMarker)) fs.unlinkSync(transcodingMarker); } catch {}
+                    // For Instagram, we MUST ensure Baseline profile, so fail here rather than serving wrong codec
+                    throw new Error(`Failed to transcode Instagram video to WhatsApp-compatible format: ${transcodeErr.message}`);
+                }
             }
         }
 
@@ -2315,10 +2545,30 @@ const finalPath = path.join(downloadsDir, finalFilename);
             throw new Error('Downloaded empty file');
         }
 
+        // CRITICAL: Wait to ensure file is fully written to disk
+        await new Promise(resolve => setTimeout(resolve, 500));
+
+        // Verify final codec for Instagram to catch any remaining VP9 files
+        if (isInstagramYtDlp && formatId !== 'audio') {
+            try {
+                const { stdout: finalProbe } = await execAsync(`ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,profile -of default=noprint_wrappers=1:nokey=1 '${finalPath}'`, { timeout: 30000 });
+                const finalInfo = finalProbe.trim();
+                logger.info(`Instagram final codec check: ${finalInfo}`);
+                if (finalInfo.includes('vp9')) {
+                    logger.error(`CRITICAL: Final file still VP9! File: ${finalPath}`);
+                    throw new Error('CRITICAL: Final file is still VP9 - transcoding failed');
+                }
+            } catch (finalProbeErr) {
+                if (finalProbeErr.message.includes('CRITICAL')) throw finalProbeErr;
+                logger.warn(`Final codec check error: ${finalProbeErr.message}`);
+            }
+        }
+
         entry.status = 'completed';
         entry.progress = 100;
         entry.filename = finalFilename;
         entry.error = null;
+        broadcastProgress(downloadId, 100, 'completed');
 
         stats.trackDownload(platform.toLowerCase(), fileStats.size).catch(err => {
             logger.warn('Failed to track stats:', err.message);
@@ -2389,8 +2639,8 @@ app.post('/api/video/download', async (req, res) => {
             return res.status(400).json({ error: 'Invalid format ID' });
         }
 
-        // Validate quality
-        if (quality && !['Audio Only', 'Best Available', 'HD Video', 'SD Video', 'HD', 'Medium', 'Low'].includes(quality) && !/^\d+p$/.test(quality) && !/^(HD|Medium|Low)\s*\(/.test(quality)) {
+        // Validate quality - allow alphanumeric, spaces, parentheses, and common separators
+        if (quality && (typeof quality !== 'string' || quality.length > 100 || !/^[a-zA-Z0-9\s()._-]+$/.test(quality))) {
             return res.status(400).json({ error: 'Invalid quality parameter' });
         }
 
@@ -2572,8 +2822,8 @@ app.post('/api/video/download', async (req, res) => {
                     const sdFile = path.join(downloadsDir, `${downloadId}_sd.mp4`);
 
                     try {
-                        // Use ffmpeg to transcode with WhatsApp-compatible + compressed settings (CRF 30, 128k audio, 30fps, max 720p)
-                        await execAsync(`ffmpeg -i '${tempFile}' -c:v libx264 -crf 30 -preset faster -maxrate 1000k -bufsize 2000k -r 30 -vf "scale='min(1280,iw)':'min(720,ih)':force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2" -c:a aac -b:a 128k -profile:a aac_low -y '${sdFile}'`, { timeout: 900000 }); // 15 minutes
+                        // Use ffmpeg to transcode with WhatsApp-compatible settings (Baseline profile, CRF 30, 128k audio, 30fps, max 720p)
+                        await execAsync(`ffmpeg -i '${tempFile}' -c:v libx264 -profile:v baseline -level 3.1 -crf 30 -preset faster -maxrate 1000k -bufsize 2000k -r 30 -vf "scale='min(1280,iw)':'min(720,ih)':force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2" -c:a aac -b:a 128k -profile:a aac_low -movflags +faststart -y '${sdFile}'`, { timeout: 900000 }); // 15 minutes
 
                         // Replace with transcoded version
                         fs.unlinkSync(tempFile);
@@ -2590,8 +2840,8 @@ app.post('/api/video/download', async (req, res) => {
                     const h264File = path.join(downloadsDir, `${downloadId}_h264.mp4`);
 
                     try {
-                        // Transcode VP9 to H.264 with WhatsApp-compatible + compressed settings (CRF 30, 128k audio, 30fps)
-                        await execAsync(`ffmpeg -i '${tempFile}' -c:v libx264 -crf 30 -preset faster -maxrate 1200k -bufsize 2400k -r 30 -vf "scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2" -c:a aac -b:a 128k -profile:a aac_low -y '${h264File}'`, { timeout: 900000 }); // 15 minutes
+                        // Transcode VP9 to H.264 with WhatsApp-compatible settings (Baseline profile, CRF 30, 128k audio, 30fps)
+                        await execAsync(`ffmpeg -i '${tempFile}' -c:v libx264 -profile:v baseline -level 3.1 -crf 30 -preset faster -maxrate 1200k -bufsize 2400k -r 30 -vf "scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2" -c:a aac -b:a 128k -profile:a aac_low -movflags +faststart -y '${h264File}'`, { timeout: 900000 }); // 15 minutes
 
                         // Replace with transcoded version
                         fs.unlinkSync(tempFile);
@@ -2868,19 +3118,27 @@ app.post('/api/video/download', async (req, res) => {
                 if (videoCodec === 'vp9') {
                     logger.info('Detected VP9 codec in synchronous yt-dlp download - transcoding to H.264 for WhatsApp compatibility');
                     const h264File = path.join(downloadsDir, `${downloadId}_h264.mp4`);
+                    const transcodingMarker = `${finalFilePath}.transcoding`;
 
                     try {
-                        // Transcode VP9 to H.264 with WhatsApp-compatible + compressed settings (CRF 30, 128k audio, 30fps)
-                        await execAsync(`ffmpeg -i '${finalFilePath}' -c:v libx264 -crf 30 -preset faster -maxrate 1200k -bufsize 2400k -r 30 -vf "scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2" -c:a aac -b:a 128k -profile:a aac_low -y '${h264File}'`, { timeout: 900000 }); // 15 minutes
+                        // Create transcoding marker to prevent file from being served during transcoding
+                        fs.writeFileSync(transcodingMarker, Date.now().toString());
+
+                        // Transcode VP9 to H.264 with WhatsApp-compatible settings (Baseline profile, CRF 30, 128k audio, 30fps)
+                        await execAsync(`ffmpeg -i '${finalFilePath}' -c:v libx264 -profile:v baseline -level 3.1 -crf 30 -preset faster -maxrate 1200k -bufsize 2400k -r 30 -vf "scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2" -c:a aac -b:a 128k -profile:a aac_low -movflags +faststart -y '${h264File}'`, { timeout: 900000 }); // 15 minutes
 
                         // Replace with transcoded version
                         fs.unlinkSync(finalFilePath);
                         fs.renameSync(h264File, finalFilePath);
                         alreadyTranscodedToH264 = true;  // Mark that transcode was done
                         logger.info('VP9 to H.264 transcoding completed for synchronous yt-dlp download');
+
+                        // Remove transcoding marker - file is now safe to serve
+                        try { fs.unlinkSync(transcodingMarker); } catch {}
                     } catch (transcodeErr) {
                         logger.warn(`VP9 transcoding failed for synchronous download, using original: ${transcodeErr.message}`);
-                        if (fs.existsSync(h264File)) fs.unlinkSync(h264File);
+                        try { if (fs.existsSync(h264File)) fs.unlinkSync(h264File); } catch {}
+                        try { if (fs.existsSync(transcodingMarker)) fs.unlinkSync(transcodingMarker); } catch {}
                         // Continue with original file if transcoding fails
                     }
                 }
@@ -2904,9 +3162,9 @@ app.post('/api/video/download', async (req, res) => {
                 const originalSizeMB = (originalStats.size / (1024 * 1024)).toFixed(2);
 
                 try {
-                    // Compress with WhatsApp-compatible settings (CRF 31 for small files, 128k audio, 30fps, max 1920x1080)
+                    // Compress with WhatsApp-compatible settings (CRF 31 for small files, 128k audio, 30fps, max 1920x1080, Baseline profile)
                     // Convert ANY codec (av1, vp9, h265, etc.) to h264+aac for maximum compatibility
-                    await execAsync(`ffmpeg -i '${finalFilePath}' -c:v libx264 -crf 31 -preset veryfast -maxrate 1100k -bufsize 2200k -r 30 -vf "scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2" -c:a aac -b:a 128k -profile:a aac_low -y '${compressedTempFile}'`, { timeout: 900000 }); // 15 minutes
+                    await execAsync(`ffmpeg -i '${finalFilePath}' -c:v libx264 -profile:v baseline -level 3.1 -crf 31 -preset veryfast -maxrate 1100k -bufsize 2200k -r 30 -vf "scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2" -c:a aac -b:a 128k -profile:a aac_low -movflags +faststart -y '${compressedTempFile}'`, { timeout: 900000 }); // 15 minutes
 
                     // Check compressed file size
                     const compressedStats = fs.statSync(compressedTempFile);
@@ -2967,6 +3225,14 @@ app.post('/api/video/download', async (req, res) => {
             fs.unlinkSync(finalFilePath);
             throw new Error(`Invalid file extension: ${ext}`);
         }
+
+        // Ensure progress polling only sees "completed" once the file is truly ready.
+        const entry = getOrCreateDownload(downloadId);
+        entry.status = 'completed';
+        entry.progress = 100;
+        entry.filename = finalFileName;
+        entry.error = null;
+        broadcastProgress(downloadId, 100, 'completed');
 
         const platform = detectedPlatform;
         const response = {
@@ -3104,6 +3370,13 @@ app.get('/api/download/:downloadId/:filename', (req, res) => {
     // Security checks
     if (!filename || filename.length > 500) {
         return res.status(400).json({ error: 'Invalid filename' });
+    }
+
+    // Check if file is currently being transcoded (for Instagram VP9->H.264)
+    const transcodingMarker = `${filePath}.transcoding`;
+    if (fs.existsSync(transcodingMarker)) {
+        logger.warn(`File is still being transcoded: ${decodedFilename} for IP ${req.ip}`);
+        return res.status(425).json({ error: 'Video is still being processed. Please wait a moment and try again.' });
     }
 
     if (!fs.existsSync(filePath)) {
@@ -3298,6 +3571,12 @@ app.get('/stats', async (req, res) => {
     noCacheHeaders(res);
     res.set('X-Robots-Tag', 'noindex, nofollow, nosnippet, noarchive');
     res.sendFile(path.join(__dirname, 'stats.html'));
+});
+
+// Monitor Dashboard (admin only - add authentication in production)
+app.get('/monitor-dashboard', (req, res) => {
+    noCacheHeaders(res);
+    res.sendFile(path.join(__dirname, 'monitor-dashboard.html'));
 });
 
 // API endpoint for stats data (with bot protection)
