@@ -9,13 +9,12 @@
 const axios = require('axios');
 const fs = require('fs').promises;
 const path = require('path');
-const whatsappService = require('./whatsapp-service');
 
 // Configuration
 const CONFIG = {
     serverUrl: process.env.MONITOR_SERVER_URL || 'http://localhost:3000',
     logFile: path.join(__dirname, 'logs', 'platform-health.log'),
-    whatsappPhone: process.env.WHATSAPP_PHONE || '' // Your phone number with country code
+    discordWebhook: process.env.DISCORD_WEBHOOK || '' // Discord webhook URL
 };
 
 // Test URLs for each platform (update with valid URLs)
@@ -94,54 +93,81 @@ async function testPlatform(platform, url) {
 }
 
 /**
- * Send WhatsApp alert
+ * Send Discord alert
  */
-async function sendWhatsAppAlert() {
+async function sendDiscordAlert() {
     if (results.failed.length === 0) {
-        console.log('\n✅ All platforms passed - No WhatsApp alert needed');
+        console.log('\n✅ All platforms passed - No Discord alert needed');
         return;
     }
 
-    console.log(`\n📱 Sending WhatsApp alert for ${results.failed.length} failed platform(s)...`);
+    console.log(`\n📱 Sending Discord alert for ${results.failed.length} failed platform(s)...`);
 
-    // Check if WhatsApp is configured
-    if (!CONFIG.whatsappPhone) {
-        console.warn('⚠️  WhatsApp phone not configured - Set WHATSAPP_PHONE environment variable.');
+    // Check if Discord webhook is configured
+    if (!CONFIG.discordWebhook) {
+        console.warn('⚠️  Discord webhook not configured - Set DISCORD_WEBHOOK environment variable.');
         console.log('Failed platforms:', results.failed.join(', '));
         return;
     }
 
     try {
-        // Initialize WhatsApp if not ready
-        if (!whatsappService.isReady) {
-            console.log('🔄 Initializing WhatsApp client...');
-            await whatsappService.initialize();
+        // Build Discord embed message
+        const embed = {
+            title: '🚨 SaveVideosPK Monitor Alert',
+            color: 0xff0000, // Red color
+            timestamp: new Date().toISOString(),
+            fields: [
+                {
+                    name: '📊 Summary',
+                    value: `Failed: ${results.failed.length}/${Object.keys(TEST_URLS).length} platforms`,
+                    inline: false
+                }
+            ],
+            footer: {
+                text: 'SaveVideosPK Platform Monitor'
+            }
+        };
+
+        // Add failed platforms
+        if (results.failed.length > 0) {
+            const failedText = results.failed.map(platform => {
+                const err = results.errors[platform];
+                return `**${platform.toUpperCase()}**\n${err.error}`;
+            }).join('\n\n');
+
+            embed.fields.push({
+                name: '❌ Failed Platforms',
+                value: failedText.length > 1024 ? failedText.substring(0, 1021) + '...' : failedText,
+                inline: false
+            });
         }
 
-        // Build WhatsApp message
-        let message = `🚨 *SaveVideosPK Monitor Alert*\n\n`;
-        message += `📅 ${new Date().toLocaleString()}\n`;
-        message += `📊 Failed: ${results.failed.length}/${Object.keys(TEST_URLS).length} platforms\n\n`;
+        // Add passed platforms
+        if (results.passed.length > 0) {
+            embed.fields.push({
+                name: '✅ Passed Platforms',
+                value: results.passed.map(p => p.platform).join(', '),
+                inline: false
+            });
+        }
 
-        message += `❌ *FAILED PLATFORMS:*\n`;
-        results.failed.forEach(platform => {
-            const err = results.errors[platform];
-            message += `\n• *${platform.toUpperCase()}*\n`;
-            message += `  Error: ${err.error}\n`;
+        // Add server info
+        embed.fields.push({
+            name: '🔗 Server',
+            value: CONFIG.serverUrl,
+            inline: false
         });
 
-        if (results.passed.length > 0) {
-            message += `\n✅ *PASSED:* ${results.passed.map(p => p.platform).join(', ')}\n`;
-        }
+        // Send to Discord
+        await axios.post(CONFIG.discordWebhook, {
+            content: `@everyone Platform monitoring alert!`,
+            embeds: [embed]
+        });
 
-        message += `\n🔗 Server: ${CONFIG.serverUrl}`;
-
-        // Send message
-        await whatsappService.sendMessage(CONFIG.whatsappPhone, message);
-        console.log(`✅ WhatsApp alert sent to ${CONFIG.whatsappPhone}`);
+        console.log(`✅ Discord alert sent successfully`);
 
     } catch (error) {
-        console.error('❌ Failed to send WhatsApp alert:', error.message);
+        console.error('❌ Failed to send Discord alert:', error.message);
     }
 }
 
@@ -204,11 +230,8 @@ async function runHealthCheck() {
     // Write log
     await writeLog();
 
-    // Send WhatsApp alert if any failures
-    await sendWhatsAppAlert();
-
-    // Disconnect WhatsApp client
-    await whatsappService.disconnect();
+    // Send Discord alert if any failures
+    await sendDiscordAlert();
 
     console.log('\n✅ Health check complete\n');
 
@@ -219,6 +242,5 @@ async function runHealthCheck() {
 // Run the health check
 runHealthCheck().catch(async (error) => {
     console.error('Fatal error:', error);
-    await whatsappService.disconnect();
     process.exit(1);
 });
