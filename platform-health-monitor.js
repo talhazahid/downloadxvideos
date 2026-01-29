@@ -3,9 +3,10 @@
 /**
  * Platform Health Monitor
  * Daily cron job to test all 8 supported platforms
- * Sends WhatsApp alerts if any platform fails
+ * Sends Discord alerts if any platform fails
  */
 
+require('dotenv').config();
 const axios = require('axios');
 const fs = require('fs').promises;
 const path = require('path');
@@ -111,57 +112,24 @@ async function sendDiscordAlert() {
     }
 
     try {
-        // Build Discord embed message
-        const embed = {
-            title: '🚨 SaveVideosPK Monitor Alert',
-            color: 0xff0000, // Red color
-            timestamp: new Date().toISOString(),
-            fields: [
-                {
-                    name: '📊 Summary',
-                    value: `Failed: ${results.failed.length}/${Object.keys(TEST_URLS).length} platforms`,
-                    inline: false
-                }
-            ],
-            footer: {
-                text: 'SaveVideosPK Platform Monitor'
-            }
-        };
+        // Build simple message - just platform name and URL
+        let message = `🚨 **Platform Alert** - ${results.failed.length} failed\n\n`;
 
-        // Add failed platforms
-        if (results.failed.length > 0) {
-            const failedText = results.failed.map(platform => {
-                const err = results.errors[platform];
-                return `**${platform.toUpperCase()}**\n${err.error}`;
-            }).join('\n\n');
-
-            embed.fields.push({
-                name: '❌ Failed Platforms',
-                value: failedText.length > 1024 ? failedText.substring(0, 1021) + '...' : failedText,
-                inline: false
-            });
-        }
-
-        // Add passed platforms
-        if (results.passed.length > 0) {
-            embed.fields.push({
-                name: '✅ Passed Platforms',
-                value: results.passed.map(p => p.platform).join(', '),
-                inline: false
-            });
-        }
-
-        // Add server info
-        embed.fields.push({
-            name: '🔗 Server',
-            value: CONFIG.serverUrl,
-            inline: false
+        // Add failed platforms with URLs only
+        results.failed.forEach(platform => {
+            const err = results.errors[platform];
+            message += `❌ **${platform.toUpperCase()}**\n`;
+            message += `${err.url}\n\n`;
         });
+
+        // Add passed platforms if any
+        if (results.passed.length > 0) {
+            message += `✅ Passed: ${results.passed.map(p => p.platform).join(', ')}`;
+        }
 
         // Send to Discord
         await axios.post(CONFIG.discordWebhook, {
-            content: `@everyone Platform monitoring alert!`,
-            embeds: [embed]
+            content: message
         });
 
         console.log(`✅ Discord alert sent successfully`);
