@@ -8,6 +8,7 @@ const path = require('path');
 const { v4: uuidv4 } = require('uuid');
 const util = require('util');
 const winston = require('winston'); // Add for better logging
+const axios = require('axios'); // For Discord webhooks
 const { stats } = require('./stats');
 const instagramApi = require('./instagram-api');
 const tiktokApi = require('./tiktok-api');
@@ -95,6 +96,72 @@ function getOrCreateDownload(downloadId) {
 }
 
 // Cleanup is now handled by cron job (see cleanup.js)
+
+// Discord Webhook Notification Function
+async function sendDiscordNotification({ url, platform, error }) {
+    const webhookUrl = process.env.DISCORD_WEBHOOK;
+
+    if (!webhookUrl) {
+        logger.warn('Discord webhook not configured - skipping notification');
+        return;
+    }
+
+    // Only send notifications for supported platforms (8 platforms)
+    const supportedPlatforms = [
+        'Instagram',
+        'TikTok',
+        'Facebook',
+        'Twitter/X',
+        'LinkedIn',
+        'Bilibili',
+        'Dailymotion',
+        'Twitch'
+    ];
+
+    const platformMatch = supportedPlatforms.some(p =>
+        platform && platform.toLowerCase().includes(p.toLowerCase())
+    );
+
+    if (!platformMatch) {
+        logger.info(`Skipping Discord notification for unsupported platform: ${platform}`);
+        return;
+    }
+
+    try {
+        const embed = {
+            title: '⚠️ Video Fetch Failed',
+            color: 0xff6b6b, // Red
+            fields: [
+                {
+                    name: '📱 Platform',
+                    value: platform || 'Unknown',
+                    inline: false
+                },
+                {
+                    name: '🔗 URL',
+                    value: url.length > 1024 ? url.substring(0, 1021) + '...' : url,
+                    inline: false
+                },
+                {
+                    name: '❌ Error',
+                    value: error.length > 1024 ? error.substring(0, 1021) + '...' : error,
+                    inline: false
+                }
+            ],
+            timestamp: new Date().toISOString()
+        };
+
+        await axios.post(webhookUrl, {
+            embeds: [embed]
+        }, {
+            timeout: 5000 // 5 second timeout
+        });
+
+        logger.info('Discord notification sent for failed fetch');
+    } catch (discordError) {
+        logger.error('Failed to send Discord notification:', discordError.message);
+    }
+}
 
 // Enhanced security middleware
 app.use(helmet({
@@ -1704,22 +1771,24 @@ async function getVideoInfo(url) {
 
         // Return user-friendly error messages based on error type
         const errorMsg = error.message.toLowerCase();
-        let userFriendlyMessage = 'Failed to extract video. Please try again.';
+        let userFriendlyMessage = 'This video cannot be downloaded due to platform restrictions. Please try another video.';
 
-        if (errorMsg.includes('age-restricted') || errorMsg.includes('inappropriate') || errorMsg.includes('unavailable for certain audiences')) {
-            userFriendlyMessage = 'This content is age-restricted. Please log in to Instagram to access it.';
-        } else if (errorMsg.includes('instagram') && (errorMsg.includes('empty media response') || errorMsg.includes('login'))) {
-            userFriendlyMessage = 'Unable to download this video at the moment. Please try again later.';
-        } else if (errorMsg.includes('age') || errorMsg.includes('restricted')) {
-            userFriendlyMessage = 'This video is age-restricted or unavailable in your region.';
+        // Instagram-specific errors
+        if (errorMsg.includes('csrf token') || errorMsg.includes('empty media response') ||
+            errorMsg.includes('instagram') && (errorMsg.includes('login') || errorMsg.includes('not accessible'))) {
+            userFriendlyMessage = 'This video cannot be downloaded due to platform restrictions. Please try another video.';
+        } else if (errorMsg.includes('age-restricted') || errorMsg.includes('inappropriate') || errorMsg.includes('unavailable for certain audiences')) {
+            userFriendlyMessage = 'This content is age-restricted and cannot be downloaded.';
         } else if (errorMsg.includes('private') || errorMsg.includes('deleted')) {
             userFriendlyMessage = 'This video is private or has been deleted.';
-        } else if (errorMsg.includes('not found') || errorMsg.includes('no video')) {
+        } else if (errorMsg.includes('not found') || errorMsg.includes('no video') || errorMsg.includes('404')) {
             userFriendlyMessage = 'Video not found. Please check the URL and try again.';
         } else if (errorMsg.includes('timeout') || errorMsg.includes('enotfound')) {
             userFriendlyMessage = 'Connection timeout. Please check your internet and try again.';
-        } else if (errorMsg.includes('404')) {
-            userFriendlyMessage = 'This video doesn\'t exist or has been removed.';
+        } else if (errorMsg.includes('geo') || errorMsg.includes('region') || errorMsg.includes('country')) {
+            userFriendlyMessage = 'This video is not available in your region.';
+        } else if (errorMsg.includes('copyright') || errorMsg.includes('dmca')) {
+            userFriendlyMessage = 'This video cannot be downloaded due to copyright restrictions.';
         }
 
         throw new Error(userFriendlyMessage);
@@ -2011,8 +2080,16 @@ app.get('/api/check-setup', async (req, res) => {
 });
 
 // WhatsApp Setup Routes
-app.get('/whatsapp-setup', (req, res) => {
+app.get('/whatsapp-setup', async (req, res) => {
     const qrCode = whatsappService.getQRCode();
+    const status = whatsappService.getStatus();
+
+    // If not initializing and no QR, start initialization
+    if (!qrCode && !status.ready && !whatsappService.client) {
+        whatsappService.initialize().catch(err => {
+            logger.error('WhatsApp initialization error:', err);
+        });
+    }
 
     if (!qrCode) {
         res.send(`
@@ -2182,6 +2259,11 @@ app.get('/api/whatsapp/status', (req, res) => {
 
 // Get video information with validation
 app.post('/api/video/info', async (req, res) => {
+    let cleanUrl = '';
+    let platform = 'Unknown';
+    const userAgent = req.get('user-agent');
+    const clientIp = req.ip;
+
     try {
         const { url } = req.body;
 
@@ -2189,7 +2271,7 @@ app.post('/api/video/info', async (req, res) => {
             return res.status(400).json({ error: 'Valid URL is required' });
         }
 
-        let cleanUrl = url.trim();
+        cleanUrl = url.trim();
 
         // Strip Bilibili title from share URLs (format: 【title】 URL)
         if (cleanUrl.includes('bilibili.com') || cleanUrl.includes('b23.tv')) {
@@ -2201,6 +2283,13 @@ app.post('/api/video/info', async (req, res) => {
 
         // Remove extra whitespace after stripping
         cleanUrl = cleanUrl.replace(/\s+/g, '');
+
+        // Detect platform early for Discord notification
+        try {
+            platform = detectPlatform(cleanUrl);
+        } catch (e) {
+            platform = 'Unknown';
+        }
 
         const validation = validateUrl(cleanUrl);
         if (!validation.valid) {
@@ -2219,9 +2308,19 @@ app.post('/api/video/info', async (req, res) => {
 
         const videoInfo = await getVideoInfo(cleanUrl);
         res.json(videoInfo);
-        
+
     } catch (error) {
         logger.error('Video info error:', error);
+
+        // Send Discord notification for failed fetch
+        sendDiscordNotification({
+            url: cleanUrl || 'Unknown URL',
+            platform: platform,
+            error: error.message || 'Unknown error'
+        }).catch(discordErr => {
+            logger.error('Discord notification failed:', discordErr.message);
+        });
+
         res.status(500).json({
             error: error.message
         });

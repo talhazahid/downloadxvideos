@@ -68,3 +68,6 @@ Thumbs.db
 # Build outputs
 dist/
 build/
+# Monitoring configuration
+.env.monitor
+logs/*.log
