@@ -31,7 +31,7 @@ async function extractInstagramData(url) {
             cookiesArg = `--cookies "${cookiesFile}"`;
         }
 
-        const cmd = `yt-dlp --dump-json --no-warnings ${cookiesArg} "${url}"`;
+        const cmd = `yt-dlp --force-ipv4 --dump-json --no-warnings ${cookiesArg} "${url}"`;
 
         const { stdout, stderr } = await execAsync(cmd, {
             maxBuffer: 10 * 1024 * 1024, // 10MB buffer

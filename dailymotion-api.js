@@ -19,7 +19,7 @@ const router = express.Router();
 async function extractDailymotionData(url) {
     try {
         // Use yt-dlp to extract Dailymotion data
-        const cmd = `yt-dlp --dump-json --no-warnings "${url}"`;
+        const cmd = `yt-dlp --force-ipv4 --dump-json --no-warnings "${url}"`;
 
         const { stdout, stderr } = await execAsync(cmd, {
             maxBuffer: 10 * 1024 * 1024,

@@ -22,7 +22,7 @@ async function extractLinkedInData(url) {
         const cookiesFile = process.env.LINKEDIN_COOKIES_FILE || '';
         let cookiesArg = cookiesFile ? `--cookies "${cookiesFile}"` : '';
 
-        const cmd = `yt-dlp --dump-json --no-warnings ${cookiesArg} "${url}"`;
+        const cmd = `yt-dlp --force-ipv4 --dump-json --no-warnings ${cookiesArg} "${url}"`;
 
         const { stdout, stderr } = await execAsync(cmd, {
             maxBuffer: 10 * 1024 * 1024,

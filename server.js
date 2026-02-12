@@ -163,6 +163,152 @@ async function sendDiscordNotification({ url, platform, error }) {
     }
 }
 
+const VIDEO_EXTENSIONS_WITH_AUDIO = new Set(['.mp4', '.webm', '.mkv']);
+const NO_AUDIO_ALERT_COOLDOWN_MS = Math.max(
+    0,
+    parseInt(process.env.NO_AUDIO_ALERT_COOLDOWN_SECONDS || '1800', 10) * 1000
+);
+const noAudioAlertCache = new Map();
+
+function truncateDiscordField(value, maxLength = 1024) {
+    const normalized = value === undefined || value === null ? 'N/A' : String(value);
+    return normalized.length > maxLength
+        ? `${normalized.substring(0, maxLength - 3)}...`
+        : normalized;
+}
+
+function normalizeNoAudioAlertUrl(url) {
+    if (!url) return 'unknown-url';
+    try {
+        const parsed = new URL(url);
+        return `${parsed.origin}${parsed.pathname}`.toLowerCase();
+    } catch {
+        return String(url).trim().toLowerCase();
+    }
+}
+
+function shouldSendNoAudioAlert({ url, platform }) {
+    if (NO_AUDIO_ALERT_COOLDOWN_MS <= 0) return true;
+
+    const now = Date.now();
+    const cutoff = now - NO_AUDIO_ALERT_COOLDOWN_MS;
+
+    for (const [key, lastSent] of noAudioAlertCache.entries()) {
+        if (lastSent < cutoff) noAudioAlertCache.delete(key);
+    }
+
+    const key = `${String(platform || 'unknown').toLowerCase()}|${normalizeNoAudioAlertUrl(url)}`;
+    const lastSent = noAudioAlertCache.get(key);
+    if (lastSent && (now - lastSent) < NO_AUDIO_ALERT_COOLDOWN_MS) {
+        return false;
+    }
+
+    noAudioAlertCache.set(key, now);
+    return true;
+}
+
+async function fileHasAudioStream(filePath) {
+    try {
+        const escapedPath = String(filePath).replace(/'/g, `'\\''`);
+        const { stdout } = await execAsync(
+            `ffprobe -v error -select_streams a:0 -show_entries stream=codec_name -of default=noprint_wrappers=1:nokey=1 '${escapedPath}'`,
+            { timeout: 30000 }
+        );
+        return stdout.trim().length > 0;
+    } catch (probeError) {
+        logger.warn(`Audio stream probe failed for ${filePath}: ${probeError.message}`);
+        return null;
+    }
+}
+
+async function sendDiscordNoAudioAlert({ url, platform, filename, downloadId, filePath, requestedQuality, requestedFormatId }) {
+    const webhookUrl = process.env.DISCORD_WEBHOOK;
+    if (!webhookUrl) {
+        logger.warn('Discord webhook not configured - skipping no-audio alert');
+        return;
+    }
+
+    try {
+        const embed = {
+            title: 'Downloaded Video Missing Audio',
+            color: 0xffa500,
+            fields: [
+                {
+                    name: 'Platform',
+                    value: truncateDiscordField(platform || 'Unknown'),
+                    inline: true
+                },
+                {
+                    name: 'Download ID',
+                    value: truncateDiscordField(downloadId || 'Unknown'),
+                    inline: true
+                },
+                {
+                    name: 'Filename',
+                    value: truncateDiscordField(filename || path.basename(filePath || 'Unknown')),
+                    inline: false
+                },
+                {
+                    name: 'Requested',
+                    value: truncateDiscordField(`${requestedQuality || 'N/A'} / ${requestedFormatId || 'N/A'}`),
+                    inline: false
+                },
+                {
+                    name: 'URL',
+                    value: truncateDiscordField(url || 'N/A'),
+                    inline: false
+                },
+                {
+                    name: 'Issue',
+                    value: 'No audio stream found in final video file',
+                    inline: false
+                }
+            ],
+            timestamp: new Date().toISOString()
+        };
+
+        await axios.post(
+            webhookUrl,
+            {
+                content: '@everyone No-audio video download detected',
+                allowed_mentions: { parse: ['everyone'] },
+                embeds: [embed]
+            },
+            { timeout: 5000 }
+        );
+
+        logger.warn(`Discord no-audio alert sent for download ${downloadId || filename || 'unknown'}`);
+    } catch (discordError) {
+        logger.error('Failed to send no-audio Discord alert:', discordError.message);
+    }
+}
+
+async function checkAndAlertIfNoAudio({ url, platform, filename, downloadId, filePath, quality, formatId }) {
+    if (!filePath || !fs.existsSync(filePath)) return;
+    if (quality === 'Audio Only' || formatId === 'audio') return;
+
+    const fileExt = path.extname(filename || filePath).toLowerCase();
+    if (!VIDEO_EXTENSIONS_WITH_AUDIO.has(fileExt)) return;
+
+    const hasAudio = await fileHasAudioStream(filePath);
+    if (hasAudio === false) {
+        if (!shouldSendNoAudioAlert({ url, platform })) {
+            logger.warn(`No-audio alert suppressed by cooldown for ${platform || 'unknown'} ${url || ''}`);
+            return;
+        }
+
+        await sendDiscordNoAudioAlert({
+            url,
+            platform,
+            filename,
+            downloadId,
+            filePath,
+            requestedQuality: quality,
+            requestedFormatId: formatId
+        });
+    }
+}
+
 // Enhanced security middleware
 app.use(helmet({
     contentSecurityPolicy: {
@@ -526,7 +672,7 @@ async function scrapeFacebookVideo(url) {
         // Try method 1: Use yt-dlp with --cookies-from-browser option (works without login)
         try {
             logger.info('Trying yt-dlp with browser cookies...');
-            const { stdout } = await execAsync(`yt-dlp --impersonate chrome --dump-json --no-playlist "${url}"`, { timeout: 60000 });
+            const { stdout } = await execAsync(`yt-dlp --force-ipv4 --impersonate chrome --dump-json --no-playlist "${url}"`, { timeout: 60000 });
 
             const lines = stdout.trim().split('\n');
             const jsonLine = lines.find(line => line.trim().startsWith('{'));
@@ -770,7 +916,7 @@ async function scrapeBilibiliVideo(url) {
     } catch (error) {
         logger.warn(`Bilibili API extraction failed, trying yt-dlp fallback: ${error.message}`);
         try {
-            const { stdout } = await execAsync(`yt-dlp --impersonate chrome --dump-json --no-playlist "${url}"`, { timeout: 60000 });
+            const { stdout } = await execAsync(`yt-dlp --force-ipv4 --impersonate chrome --dump-json --no-playlist "${url}"`, { timeout: 60000 });
             const lines = stdout.trim().split('\n');
             const jsonLine = lines.find(line => line.trim().startsWith('{'));
             if (!jsonLine) throw new Error('Could not extract video via yt-dlp');
@@ -919,7 +1065,7 @@ async function scrapeDailymotionVideo(url) {
 
         // Fallback: Try yt-dlp
         logger.info('Trying yt-dlp for Dailymotion (fallback)...');
-        const { stdout } = await execAsync(`yt-dlp --impersonate chrome --dump-json --no-playlist "${fetchUrl}"`, { timeout: 60000 });
+        const { stdout } = await execAsync(`yt-dlp --force-ipv4 --impersonate chrome --dump-json --no-playlist "${fetchUrl}"`, { timeout: 60000 });
 
         const lines = stdout.trim().split('\n');
         const jsonLine = lines.find(line => line.trim().startsWith('{'));
@@ -1028,7 +1174,7 @@ async function scrapeTwitchVideo(url) {
                     // Get actual duration for validation
                     let duration = 'Unknown';
                     try {
-                        const { stdout: ytOut } = await execAsync(`yt-dlp --impersonate chrome --dump-json --no-playlist "${url}"`, { timeout: 30000 });
+                        const { stdout: ytOut } = await execAsync(`yt-dlp --force-ipv4 --impersonate chrome --dump-json --no-playlist "${url}"`, { timeout: 30000 });
                         const lines = ytOut.trim().split('\n');
                         const jsonLine = lines.find(line => line.trim().startsWith('{'));
                         if (jsonLine) {
@@ -1067,7 +1213,7 @@ async function scrapeTwitchVideo(url) {
 
         // Fallback: Try yt-dlp
         logger.info('Trying yt-dlp for Twitch (fallback)...');
-        const { stdout } = await execAsync(`yt-dlp --impersonate chrome --dump-json --no-playlist "${url}"`, { timeout: 60000 });
+        const { stdout } = await execAsync(`yt-dlp --force-ipv4 --impersonate chrome --dump-json --no-playlist "${url}"`, { timeout: 60000 });
 
         const lines = stdout.trim().split('\n');
         const jsonLine = lines.find(line => line.trim().startsWith('{'));
@@ -1556,7 +1702,7 @@ async function getVideoInfo(url) {
                 // Step 2: Try yt-dlp WITHOUT cookies as fallback
                 logger.info('Step 2/3: Trying yt-dlp WITHOUT cookies (fallback)...');
                 try {
-                    const command = `yt-dlp --dump-json --no-playlist --restrict-filenames --no-warnings "${cleanUrl}"`;
+                    const command = `yt-dlp --force-ipv4 --dump-json --no-playlist --restrict-filenames --no-warnings "${cleanUrl}"`;
                     const { stdout } = await execAsync(command, { timeout: 30000 });
 
                     const lines = stdout.trim().split('\n');
@@ -1581,7 +1727,7 @@ async function getVideoInfo(url) {
                             throw new Error('Cookies file not found');
                         }
 
-                        const commandWithCookies = `yt-dlp ${cookiesArg} --dump-json --no-playlist --restrict-filenames --no-warnings "${cleanUrl}"`;
+                        const commandWithCookies = `yt-dlp --force-ipv4 ${cookiesArg} --dump-json --no-playlist --restrict-filenames --no-warnings "${cleanUrl}"`;
                         const { stdout: cookieStdout } = await execAsync(commandWithCookies, { timeout: 30000 });
 
                         const lines = cookieStdout.trim().split('\n');
@@ -1603,7 +1749,7 @@ async function getVideoInfo(url) {
 
         try {
             const authArgs = getYtDlpAuthArgs(cleanUrl);
-            const command = `yt-dlp --impersonate chrome ${authArgs} --dump-json --no-playlist --restrict-filenames --write-subs --write-thumbnail "${cleanUrl}"`;
+            const command = `yt-dlp --force-ipv4 --impersonate chrome ${authArgs} --dump-json --no-playlist --restrict-filenames --write-subs --write-thumbnail "${cleanUrl}"`;
 
             const { stdout, stderr } = await execAsync(command, { timeout: 180000 }); // Increased to 3 minutes
 
@@ -2496,7 +2642,7 @@ function makeUniqueFilename(baseName) {
 }
 
 function buildYtDlpCommand({ cleanUrl, formatId, quality, downloadId, authArgs }) {
-    const ytdlpBase = authArgs ? `yt-dlp --impersonate chrome ${authArgs}` : 'yt-dlp --impersonate chrome';
+    const ytdlpBase = authArgs ? `yt-dlp --force-ipv4 --impersonate chrome ${authArgs}` : 'yt-dlp --force-ipv4 --impersonate chrome';
     const outputTemplate = `"${downloadsDir}/${downloadId}.%(ext)s"`;
 
     const isBilibili = cleanUrl.includes('bilibili.com') || cleanUrl.includes('b23.tv');
@@ -2662,6 +2808,16 @@ const finalPath = path.join(downloadsDir, finalFilename);
                 logger.warn(`Final codec check error: ${finalProbeErr.message}`);
             }
         }
+
+        await checkAndAlertIfNoAudio({
+            url: cleanUrl,
+            platform,
+            filename: finalFilename,
+            downloadId,
+            filePath: finalPath,
+            quality,
+            formatId
+        });
 
         entry.status = 'completed';
         entry.progress = 100;
@@ -2987,6 +3143,16 @@ app.post('/api/video/download', async (req, res) => {
                 const finalName = path.basename(finalFilePath);
                 const platform = detectedPlatform;
 
+                await checkAndAlertIfNoAudio({
+                    url: cleanUrl,
+                    platform,
+                    filename: finalName,
+                    downloadId,
+                    filePath: finalFilePath,
+                    quality,
+                    formatId: format_id
+                });
+
                 res.json({
                     success: true,
                     downloadId,
@@ -3068,6 +3234,16 @@ app.post('/api/video/download', async (req, res) => {
                 const fileStats = fs.statSync(finalFilePath);
                 const finalName = path.basename(finalFilePath);
 
+                await checkAndAlertIfNoAudio({
+                    url: cleanUrl,
+                    platform: 'Reddit',
+                    filename: finalName,
+                    downloadId,
+                    filePath: finalFilePath,
+                    quality,
+                    formatId: format_id
+                });
+
                 res.json({
                     success: true,
                     downloadId,
@@ -3114,7 +3290,7 @@ app.post('/api/video/download', async (req, res) => {
         const isBilibili = cleanUrl.includes('bilibili.com');
         const isInstagramUrl = cleanUrl.includes('instagram.com');
         const authArgs = getYtDlpAuthArgs(cleanUrl);
-        const ytdlpBase = authArgs ? `yt-dlp --impersonate chrome ${authArgs}` : 'yt-dlp --impersonate chrome';
+        const ytdlpBase = authArgs ? `yt-dlp --force-ipv4 --impersonate chrome ${authArgs}` : 'yt-dlp --force-ipv4 --impersonate chrome';
 
         // Fallback or normal handling
         if (quality === 'Audio Only') {
@@ -3334,6 +3510,16 @@ app.post('/api/video/download', async (req, res) => {
         broadcastProgress(downloadId, 100, 'completed');
 
         const platform = detectedPlatform;
+        await checkAndAlertIfNoAudio({
+            url: cleanUrl,
+            platform,
+            filename: finalFileName,
+            downloadId,
+            filePath: finalFilePath,
+            quality,
+            formatId: format_id
+        });
+
         const response = {
             success: true,
             downloadId,
