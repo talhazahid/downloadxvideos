@@ -24,6 +24,8 @@ require('dotenv').config();
 const app = express();
 const PORT = process.env.PORT || 3000;
 const execAsync = util.promisify(exec);
+const MAX_DOWNLOAD_SIZE_MB = Math.max(parseInt(process.env.MAX_DOWNLOAD_SIZE_MB || '300', 10) || 300, 1);
+const MAX_DOWNLOAD_SIZE_BYTES = MAX_DOWNLOAD_SIZE_MB * 1024 * 1024;
 
 // Trust proxy for rate limiting behind reverse proxy (nginx/apache)
 app.set('trust proxy', 1);
@@ -2155,6 +2157,18 @@ function formatFileSize(bytes) {
     return `${formatted} ${sizes[i]}`;
 }
 
+function isFileSizeLimitError(message) {
+    const text = String(message || '').toLowerCase();
+    return (
+        text.includes('maximum file size') ||
+        text.includes('max-filesize') ||
+        text.includes('max filesize') ||
+        text.includes('file size exceeds') ||
+        text.includes('file is too large') ||
+        text.includes('file too large')
+    );
+}
+
 // API Routes
 
 // Get download limit status for client synchronization
@@ -2642,11 +2656,11 @@ function makeUniqueFilename(baseName) {
 }
 
 function buildYtDlpCommand({ cleanUrl, formatId, quality, downloadId, authArgs }) {
-    const ytdlpBase = authArgs ? `yt-dlp --force-ipv4 --impersonate chrome ${authArgs}` : 'yt-dlp --force-ipv4 --impersonate chrome';
-    const outputTemplate = `"${downloadsDir}/${downloadId}.%(ext)s"`;
-
     const isBilibili = cleanUrl.includes('bilibili.com') || cleanUrl.includes('b23.tv');
     const isInstagram = cleanUrl.includes('instagram.com');
+    const ytdlpPrefix = `yt-dlp --force-ipv4 --impersonate chrome --max-filesize ${MAX_DOWNLOAD_SIZE_MB}M`;
+    const ytdlpBase = authArgs ? `${ytdlpPrefix} ${authArgs}` : ytdlpPrefix;
+    const outputTemplate = `"${downloadsDir}/${downloadId}.%(ext)s"`;
     const isAudio = quality === 'Audio Only' || formatId === 'audio';
     if (isAudio) {
         return `${ytdlpBase} -f "bestaudio" --extract-audio --audio-format mp3 --concurrent-fragments 4 --buffer-size 64K --http-chunk-size 10M --no-playlist --restrict-filenames --no-post-overwrites -o ${outputTemplate} "${cleanUrl}"`;
@@ -2789,6 +2803,10 @@ const finalPath = path.join(downloadsDir, finalFilename);
             fs.unlinkSync(finalPath);
             throw new Error('Downloaded empty file');
         }
+        if (fileStats.size > MAX_DOWNLOAD_SIZE_BYTES) {
+            fs.unlinkSync(finalPath);
+            throw new Error(`File size exceeds ${MAX_DOWNLOAD_SIZE_MB}MB limit`);
+        }
 
         // CRITICAL: Wait to ensure file is fully written to disk
         await new Promise(resolve => setTimeout(resolve, 500));
@@ -2846,7 +2864,11 @@ const finalPath = path.join(downloadsDir, finalFilename);
     } catch (error) {
         logger.error(`Async download error for ${downloadId}:`, error);
         entry.status = 'error';
-        entry.error = error.message || 'Download failed';
+        if (isFileSizeLimitError(error.message)) {
+            entry.error = `File is too large. Maximum allowed size is ${MAX_DOWNLOAD_SIZE_MB}MB.`;
+        } else {
+            entry.error = error.message || 'Download failed';
+        }
 
         try {
             const partials = fs.readdirSync(downloadsDir).filter(f =>
@@ -3038,7 +3060,7 @@ app.post('/api/video/download', async (req, res) => {
                     try {
                         // Download video from direct URL directly
                         // Use single quotes to prevent bash interpretation of special characters
-                        await execAsync(`curl -L ${curlHeaders} -o '${tempFile}' '${candidateUrl}'`, { timeout: 600000 }); // 10 minutes
+                        await execAsync(`curl -L --max-filesize ${MAX_DOWNLOAD_SIZE_BYTES} ${curlHeaders} -o '${tempFile}' '${candidateUrl}'`, { timeout: 600000 }); // 10 minutes
                         downloaded = true;
                         break;
                     } catch (e) {
@@ -3140,6 +3162,10 @@ app.post('/api/video/download', async (req, res) => {
                 fs.renameSync(processedFile, finalFilePath);
 
                 const fileStats = fs.statSync(finalFilePath);
+                if (fileStats.size > MAX_DOWNLOAD_SIZE_BYTES) {
+                    fs.unlinkSync(finalFilePath);
+                    throw new Error(`File size exceeds ${MAX_DOWNLOAD_SIZE_MB}MB limit`);
+                }
                 const finalName = path.basename(finalFilePath);
                 const platform = detectedPlatform;
 
@@ -3180,7 +3206,7 @@ app.post('/api/video/download', async (req, res) => {
                     }
                 }, 3600000);
 
-                logger.info(`Direct URL download successful: ${finalName} (${formatFileSize(stats.size)})`);
+                logger.info(`Direct URL download successful: ${finalName} (${formatFileSize(fileStats.size)})`);
                 return;
 
             } catch (directDownloadErr) {
@@ -3202,11 +3228,11 @@ app.post('/api/video/download', async (req, res) => {
 
             try {
                 // Download video stream
-                await execAsync(`curl -L -o "${videoFile}" "${videoInfo.reddit_video_url}"`, { timeout: 600000 }); // 10 minutes
+                await execAsync(`curl -L --max-filesize ${MAX_DOWNLOAD_SIZE_BYTES} -o "${videoFile}" "${videoInfo.reddit_video_url}"`, { timeout: 600000 }); // 10 minutes
 
                 // Try to download audio stream (may not exist for all videos)
                 try {
-                    await execAsync(`curl -L -o "${audioFile}" "${videoInfo.reddit_audio_url}"`, { timeout: 600000 }); // 10 minutes
+                    await execAsync(`curl -L --max-filesize ${MAX_DOWNLOAD_SIZE_BYTES} -o "${audioFile}" "${videoInfo.reddit_audio_url}"`, { timeout: 600000 }); // 10 minutes
 
                     // Merge video and audio with ffmpeg (NO re-encoding for speed - just copy streams)
                     await execAsync(`ffmpeg -i "${videoFile}" -i "${audioFile}" -c:v copy -c:a aac "${outputFile}"`, { timeout: 600000 }); // 10 minutes
@@ -3232,6 +3258,10 @@ app.post('/api/video/download', async (req, res) => {
                 fs.renameSync(outputFile, finalFilePath);
 
                 const fileStats = fs.statSync(finalFilePath);
+                if (fileStats.size > MAX_DOWNLOAD_SIZE_BYTES) {
+                    fs.unlinkSync(finalFilePath);
+                    throw new Error(`File size exceeds ${MAX_DOWNLOAD_SIZE_MB}MB limit`);
+                }
                 const finalName = path.basename(finalFilePath);
 
                 await checkAndAlertIfNoAudio({
@@ -3271,7 +3301,7 @@ app.post('/api/video/download', async (req, res) => {
                     }
                 }, 3600000);
 
-                logger.info(`Reddit download successful: ${finalName} (${formatFileSize(stats.size)})`);
+                logger.info(`Reddit download successful: ${finalName} (${formatFileSize(fileStats.size)})`);
                 return;
 
             } catch (redditDownloadErr) {
@@ -3290,7 +3320,8 @@ app.post('/api/video/download', async (req, res) => {
         const isBilibili = cleanUrl.includes('bilibili.com');
         const isInstagramUrl = cleanUrl.includes('instagram.com');
         const authArgs = getYtDlpAuthArgs(cleanUrl);
-        const ytdlpBase = authArgs ? `yt-dlp --force-ipv4 --impersonate chrome ${authArgs}` : 'yt-dlp --force-ipv4 --impersonate chrome';
+        const ytdlpPrefix = `yt-dlp --force-ipv4 --impersonate chrome --max-filesize ${MAX_DOWNLOAD_SIZE_MB}M`;
+        const ytdlpBase = authArgs ? `${ytdlpPrefix} ${authArgs}` : ytdlpPrefix;
 
         // Fallback or normal handling
         if (quality === 'Audio Only') {
@@ -3492,6 +3523,10 @@ app.post('/api/video/download', async (req, res) => {
             fs.unlinkSync(finalFilePath);
             throw new Error('Downloaded empty file');
         }
+        if (fileStats.size > MAX_DOWNLOAD_SIZE_BYTES) {
+            fs.unlinkSync(finalFilePath);
+            throw new Error(`File size exceeds ${MAX_DOWNLOAD_SIZE_MB}MB limit`);
+        }
 
         // Validate extension
         const ext = path.extname(finalFileName).toLowerCase();
@@ -3582,8 +3617,12 @@ app.post('/api/video/download', async (req, res) => {
         // Return user-friendly error messages
         const errorMsg = error.message.toLowerCase();
         let userFriendlyMessage = error.message;
+        let statusCode = 500;
 
-        if (errorMsg.includes('direct url download failed')) {
+        if (isFileSizeLimitError(errorMsg)) {
+            userFriendlyMessage = `Video is too large. Maximum allowed file size is ${MAX_DOWNLOAD_SIZE_MB}MB.`;
+            statusCode = 400;
+        } else if (errorMsg.includes('direct url download failed')) {
             userFriendlyMessage = 'Failed to download video from source. The video may be temporarily unavailable or blocked.';
         } else if (errorMsg.includes('timeout') || errorMsg.includes('econnrefused')) {
             userFriendlyMessage = 'Download took too long or connection was lost. Please try again.';
@@ -3595,7 +3634,7 @@ app.post('/api/video/download', async (req, res) => {
             userFriendlyMessage = 'Server encountered a permission error. Please contact support.';
         }
 
-        res.status(500).json({
+        res.status(statusCode).json({
             error: userFriendlyMessage
         });
     }
