@@ -325,7 +325,26 @@
             background: #f8f9fa;
             border-color: #667eea;
         }
+        .download-note {
+            margin: 0.75rem 0;
+            padding: 0.75rem 0.875rem;
+            background: #fff8e8;
+            border: 1px solid #ffe0a8;
+            border-radius: 10px;
+            color: #7a5a00;
+            font-size: 0.9rem;
+            line-height: 1.45;
+            display: flex;
+            align-items: flex-start;
+            gap: 0.5rem;
+        }
 
+        .download-note i {
+            color: #d48a00;
+            margin-top: 0.1rem;
+            position: relative;
+            top: 3px;
+        }
         .download-btn {
             width: 100%;
             padding: 1rem 2rem;
@@ -909,6 +928,10 @@
                     </button>
                 </div>
 
+                <div class="download-note">
+                    <i class="fas fa-info-circle"></i>
+                    <span>We cannot guarantee every video can be downloaded. Some platforms block downloads due to privacy settings, login walls, regional restrictions, or copyright rules.</span>
+                </div>
                 <button @click="fetchVideo" :disabled="!isValidUrl || loading" class="download-btn">
                     <div v-if="loading" class="loading"></div>
                     <i v-else class="fas fa-download"></i>

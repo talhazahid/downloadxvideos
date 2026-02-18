@@ -48,6 +48,26 @@
         .url-input:focus { border-color: #667eea; box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1); outline: none; }
         .paste-btn, .clear-btn { position: absolute; right: 1rem; top: 50%; transform: translateY(-50%); padding: 0.5rem 1rem; border: 1px solid #e1e5e9; border-radius: 8px; font-size: 0.9rem; cursor: pointer; display: inline-flex; align-items: center; gap: 0.4rem; transition: all 0.3s ease; background: white; color: #666; }
         .paste-btn:hover, .clear-btn:hover { background: #f8f9fa; border-color: #667eea; }
+        .download-note {
+            margin: 0.75rem 0;
+            padding: 0.75rem 0.875rem;
+            background: #fff8e8;
+            border: 1px solid #ffe0a8;
+            border-radius: 10px;
+            color: #7a5a00;
+            font-size: 0.9rem;
+            line-height: 1.45;
+            display: flex;
+            align-items: flex-start;
+            gap: 0.5rem;
+        }
+
+        .download-note i {
+            color: #d48a00;
+            margin-top: 0.1rem;
+            position: relative;
+            top: 3px;
+        }
         .download-btn { width: 100%; padding: 1rem 2rem; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border: none; border-radius: 12px; cursor: pointer; margin-top: 1rem; font-size: 1.1rem; font-weight: 600; transition: all 0.3s ease; display: flex; align-items: center; justify-content: center; gap: 0.5rem; }
         .download-btn:hover { transform: translateY(-2px); box-shadow: 0 10px 25px rgba(102, 126, 234, 0.3); }
         .download-btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
@@ -153,6 +173,10 @@
                         <i class="fas fa-times"></i>
                         <span>Clear</span>
                     </button>
+                </div>
+                <div class="download-note">
+                    <i class="fas fa-info-circle"></i>
+                    <span>We cannot guarantee every video can be downloaded. Some platforms block downloads due to privacy settings, login walls, regional restrictions, or copyright rules.</span>
                 </div>
                 <button @click="fetchVideo" :disabled="!isValidUrl || loading" class="download-btn">
                     <div v-if="loading" class="loading"></div>
