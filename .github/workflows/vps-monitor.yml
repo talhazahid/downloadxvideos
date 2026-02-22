@@ -1,0 +1,47 @@
+name: VPS Uptime Monitor
+
+on:
+  # Disabled while savevideoz.com is intentionally paused.
+  # Re-enable by restoring the previous `schedule` trigger.
+  workflow_dispatch:
+
+jobs:
+  check-vps:
+    if: false
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check VPS Status
+        id: check
+        run: |
+          echo "Checking VPS status..."
+
+          # Try to reach the server with 10 second timeout
+          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 10 --max-time 10 https://savevideoz.com || echo "000")
+
+          echo "HTTP Code: $HTTP_CODE"
+          echo "http_code=$HTTP_CODE" >> $GITHUB_OUTPUT
+
+          if [ "$HTTP_CODE" = "000" ] || [ "$HTTP_CODE" = "502" ] || [ "$HTTP_CODE" = "503" ] || [ "$HTTP_CODE" = "504" ]; then
+            echo "status=down" >> $GITHUB_OUTPUT
+            echo "VPS is DOWN!"
+            exit 1
+          else
+            echo "status=up" >> $GITHUB_OUTPUT
+            echo "VPS is UP (HTTP $HTTP_CODE)"
+          fi
+
+      - name: Send Discord Alert if Down
+        if: failure()
+        run: |
+          curl -H "Content-Type: application/json" \
+            -X POST \
+            -d "{\"content\":\"🚨 **VPS DOWN!**\n\n**SaveVideozPK Server Not Responding**\n\nhttps://savevideoz.com\n\nTime: $(date -u '+%Y-%m-%d %H:%M:%S UTC')\n\n@everyone\"}" \
+            ${{ secrets.DISCORD_WEBHOOK }}
+
+      - name: Send Recovery Alert if Back Up
+        if: success() && steps.check.outputs.status == 'up'
+        run: |
+          # Only send recovery message if there was a previous failure
+          # This requires checking the last run status (optional)
+          echo "VPS is back online"
