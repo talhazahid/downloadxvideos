@@ -1,0 +1,133 @@
+{
+  "timestamp": "2026-02-20T00:00:34.981Z",
+  "results": {
+    "tiktok": {
+      "platform": "TikTok",
+      "success": 4,
+      "failed": 0,
+      "errors": [],
+      "warnings": []
+    },
+    "instagram": {
+      "platform": "Instagram",
+      "success": 0,
+      "failed": 2,
+      "errors": [
+        {
+          "url": "https://www.instagram.com/reel/C_abc123/",
+          "error": "Instagram extraction failed: this content may require login or may be restricted by privacy settings.",
+          "type": "unknown"
+        },
+        {
+          "url": "https://www.instagram.com/p/C_xyz789/",
+          "error": "Instagram extraction failed: this content may require login or may be restricted by privacy settings.",
+          "type": "unknown"
+        }
+      ],
+      "warnings": []
+    },
+    "facebook": {
+      "platform": "Facebook",
+      "success": 0,
+      "failed": 1,
+      "errors": [
+        {
+          "url": "https://www.facebook.com/watch/?v=123456789",
+          "error": "Facebook extraction failed: Facebook may be blocking automated access or this link type is not supported.",
+          "type": "unknown"
+        }
+      ],
+      "warnings": []
+    },
+    "twitter": {
+      "platform": "Twitter/X",
+      "success": 0,
+      "failed": 1,
+      "errors": [
+        {
+          "url": "https://twitter.com/user/status/1234567890",
+          "error": "Video not found. Please check the URL and try again.",
+          "type": "unknown"
+        }
+      ],
+      "warnings": []
+    },
+    "linkedin": {
+      "platform": "LinkedIn",
+      "success": 0,
+      "failed": 1,
+      "errors": [
+        {
+          "url": "https://www.linkedin.com/posts/user_activity-123456789",
+          "error": "Video not found. Please check the URL and try again.",
+          "type": "unknown"
+        }
+      ],
+      "warnings": []
+    },
+    "dailymotion": {
+      "platform": "Dailymotion",
+      "success": 0,
+      "failed": 1,
+      "errors": [
+        {
+          "url": "https://www.dailymotion.com/video/x8abc123",
+          "error": "Video not found. Please check the URL and try again.",
+          "type": "unknown"
+        }
+      ],
+      "warnings": []
+    },
+    "twitch": {
+      "platform": "Twitch",
+      "success": 0,
+      "failed": 1,
+      "errors": [
+        {
+          "url": "https://www.twitch.tv/videos/1234567890",
+          "error": "[twitch:vod] 1234567890: Video 1234567890 does not exist",
+          "type": "unknown"
+        }
+      ],
+      "warnings": []
+    },
+    "bilibili": {
+      "platform": "Bilibili",
+      "success": 0,
+      "failed": 1,
+      "errors": [
+        {
+          "url": "https://www.bilibili.com/video/BV1abc123def",
+          "error": "Bilibili: Request blocked by Bilibili (HTTP 412). Please try another video or try again later.",
+          "type": "unknown"
+        }
+      ],
+      "warnings": []
+    }
+  },
+  "issues": {
+    "unknown": {
+      "count": 8,
+      "platforms": [
+        "instagram",
+        "facebook",
+        "twitter",
+        "linkedin",
+        "dailymotion",
+        "twitch",
+        "bilibili"
+      ],
+      "examples": [
+        "Instagram extraction failed: this content may require login or may be restricted by privacy settings.",
+        "Instagram extraction failed: this content may require login or may be restricted by privacy settings.",
+        "Facebook extraction failed: Facebook may be blocking automated access or this link type is not supported."
+      ]
+    }
+  },
+  "fixes": [],
+  "fixResults": {
+    "applied": true,
+    "count": 0,
+    "fixes": []
+  }
+}

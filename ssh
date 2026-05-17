@@ -1,0 +1,5 @@
+Username: ubuntu
+Password: YOUR_VPS_PASSWORD
+Host: YOUR_SERVER_IP 
+ ubuntu@YOUR_SERVER_IP:~/savevideospk
+/var/www/imagelab/

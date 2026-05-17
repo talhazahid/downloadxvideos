@@ -1,0 +1,1216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <!-- Google tag (gtag.js) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-PYVFF0EYN3"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      gtag('config', 'G-PYVFF0EYN3');
+    </script>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="google-adsense-account" content="ca-pub-1039785764922996">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='grad' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' style='stop-color:%23667eea;stop-opacity:1' /%3E%3Cstop offset='100%25' style='stop-color:%23764ba2;stop-opacity:1' /%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='100' height='100' rx='20' fill='url(%23grad)'/%3E%3Cpath d='M30 35 L30 65 L65 50 Z' fill='white'/%3E%3Cpath d='M45 55 L70 70 L70 75 L40 60 Z' fill='white' opacity='0.8'/%3E%3C/svg%3E">
+    <title>Bilibili Video Downloader – Download 哔哩哔哩 Videos HD/4K | SaveVideoz</title>
+    <meta name="description" content="Download Bilibili (哔哩哔哩) videos in HD and 4K. SaveVideoz lets you save anime, shows and user videos as MP4 for free. Fast Bilibili downloader, no registration.">
+    <meta name="keywords" content="bilibili downloader, download bilibili video, 哔哩哔哩 downloader, bilibili video downloader, chinese video downloader">
+
+    <!-- Canonical URL -->
+    <link rel="canonical" href="https://savevideoz.com/bilibili-downloader.html">
+
+    <!-- Open Graph Tags -->
+    <meta property="og:title" content="Free Bilibili Video Downloader - HD & 4K Quality">
+    <meta property="og:description" content="Download Bilibili videos in HD and 4K quality. Fast, free, and easy to use.">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://savevideoz.com/bilibili-downloader.html">
+    <meta property="og:image" content="https://savevideoz.com/og-bilibili.jpg">
+
+    <!-- JSON-LD Structured Data -->
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Bilibili Video Downloader",
+        "url": "https://savevideoz.com/bilibili-downloader.html",
+        "description": "Free online Bilibili video downloader supporting HD, 4K, and MP4 format downloads",
+        "applicationCategory": "MultimediaApplication",
+        "aggregateRating": {
+            "@type": "AggregateRating",
+            "ratingValue": "5",
+            "ratingCount": "2142",
+            "bestRating": "5",
+            "worstRating": "1"
+        },
+        "offers": {
+            "@type": "Offer",
+            "price": "0",
+            "priceCurrency": "USD"
+        },
+        "featureList": "HD download, 4K download, MP4 format, No watermark, Fast download, No registration required"
+    }
+    </script>
+
+    <!-- Resource Hints -->
+    <link rel="preconnect" href="https://unpkg.com" crossorigin>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="preload" href="https://unpkg.com/vue@3/dist/vue.global.js" as="script">
+    <link rel="preload" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" as="style">
+
+    <script defer src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script defer src="https://unpkg.com/axios/dist/axios.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet" media="print" onload="this.media='all'; this.onload=null;">
+    <noscript><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet"></noscript>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            color: #333;
+        }
+
+        nav {
+            background: white;
+            padding: 1rem 0;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .nav-container {
+            width: 100%;
+            max-width: 100%;
+            padding: 0 2rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .nav-brand {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: #667eea;
+            text-decoration: none;
+            white-space: nowrap;
+        }
+
+        .mobile-menu-toggle {
+            display: none;
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 0.75rem 1.5rem;
+            border-radius: 8px;
+            font-size: 1rem;
+            cursor: pointer;
+            align-items: center;
+            gap: 0.5rem;
+            font-weight: 500;
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 2rem;
+            align-items: center;
+            flex-wrap: wrap;
+            flex: 1;
+            justify-content: flex-end;
+            max-width: 100%;
+        }
+
+        .nav-link {
+            padding: 0.5rem 0;
+            color: #333;
+            text-decoration: none;
+            transition: all 0.2s ease;
+            font-weight: 500;
+            font-size: 0.95rem;
+            white-space: nowrap;
+            position: relative;
+        }
+
+        .nav-link::after {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 0;
+            height: 2px;
+            background: #667eea;
+            transition: width 0.3s ease;
+        }
+
+        .nav-link:hover::after,
+        .nav-link.active::after {
+            width: 0;
+        }
+
+        .nav-link:hover {
+            color: #667eea;
+        }
+
+        .nav-link.active {
+            color: #667eea;
+            font-weight: 600;
+        }
+        .dropdown {
+            position: relative;
+            display: inline-block;
+        }
+
+        .dropdown-toggle {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.5rem 0;
+            color: #333;
+            text-decoration: none;
+            transition: all 0.2s ease;
+            font-weight: 500;
+            font-size: 0.95rem;
+            cursor: pointer;
+            background: none;
+            border: none;
+            position: relative;
+            margin-left: 0.5rem;
+        }
+
+        .dropdown-toggle::after {
+            content: '▼';
+            font-size: 0.6rem;
+            transition: transform 0.3s ease;
+            display: inline-block;
+            margin-left: 0.2rem;
+        }
+
+        .dropdown-toggle:hover {
+            color: #667eea;
+        }
+
+        .dropdown-toggle.active::after {
+            transform: rotate(180deg);
+        }
+
+        .dropdown-menu {
+            display: none;
+            position: absolute;
+            background: white;
+            min-width: 200px;
+            box-shadow: 0 8px 16px rgba(0, 0, 0, 0.1);
+            border-radius: 8px;
+            z-index: 1001;
+            top: 100%;
+            right: -30px;
+            margin-top: 0.5rem;
+            padding: 0.5rem 0;
+            border: 1px solid #e1e5e9;
+        }
+
+        .dropdown-menu.active {
+            display: block;
+        }
+
+        .dropdown-menu a {
+            display: block;
+            padding: 0.75rem 1.5rem;
+            color: #333;
+            text-decoration: none;
+            transition: all 0.2s ease;
+            font-size: 0.95rem;
+            white-space: nowrap;
+        }
+
+        .dropdown-menu a:hover {
+            background: #f8f9fa;
+            color: #667eea;
+            padding-left: 1.75rem;
+        }
+        .dropdown {
+            position: relative;
+            display: inline-block;
+        }
+
+        .dropdown-toggle {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.5rem 0;
+            color: #333;
+            text-decoration: none;
+            transition: all 0.2s ease;
+            font-weight: 500;
+            font-size: 0.95rem;
+            cursor: pointer;
+            background: none;
+            border: none;
+            position: relative;
+            margin-left: 0.5rem;
+        }
+
+        .dropdown-toggle::after {
+            content: '▼';
+            font-size: 0.6rem;
+            transition: transform 0.3s ease;
+            display: inline-block;
+            margin-left: 0.2rem;
+        }
+
+        .dropdown-toggle:hover {
+            color: #667eea;
+        }
+
+        .dropdown-toggle.active::after {
+            transform: rotate(180deg);
+        }
+
+        .dropdown-menu {
+            display: none;
+            position: absolute;
+            background: white;
+            min-width: 200px;
+            box-shadow: 0 8px 16px rgba(0, 0, 0, 0.1);
+            border-radius: 8px;
+            z-index: 1001;
+            top: 100%;
+            right: -30px;
+            margin-top: 0.5rem;
+            padding: 0.5rem 0;
+            border: 1px solid #e1e5e9;
+        }
+
+        .dropdown-menu.active {
+            display: block;
+        }
+
+        .dropdown-menu a {
+            display: block;
+            padding: 0.75rem 1.5rem;
+            color: #333;
+            text-decoration: none;
+            transition: all 0.2s ease;
+            font-size: 0.95rem;
+            white-space: nowrap;
+        }
+
+        .dropdown-menu a:hover {
+            background: #f8f9fa;
+            color: #667eea;
+            padding-left: 1.75rem;
+        }
+
+        .dropdown {
+            position: relative;
+            display: inline-block;
+        }
+
+        .dropdown-toggle {
+            display: flex;
+            align-items: center;
+            gap: 0.3rem;
+            padding: 0.5rem 0;
+            color: #333;
+            text-decoration: none;
+            transition: all 0.2s ease;
+            font-weight: 500;
+            font-size: 0.95rem;
+            cursor: pointer;
+            background: none;
+            border: none;
+            position: relative;
+        }
+
+        .dropdown-toggle::after {
+            content: '▼';
+            font-size: 0.65rem;
+            transition: transform 0.3s ease;
+            position: absolute;
+            right: -3px;
+            left: auto;
+            top: 12px;
+            margin: 0;
+        }
+
+        .dropdown-toggle:hover {
+            color: #667eea;
+        }
+
+        .dropdown-toggle.active::after {
+            transform: rotate(180deg);
+        }
+
+        .dropdown-menu {
+            display: none;
+            position: absolute;
+            background: white;
+            min-width: 200px;
+            box-shadow: 0 8px 16px rgba(0, 0, 0, 0.1);
+            border-radius: 8px;
+            z-index: 1001;
+            top: 100%;
+            right: -30px;
+            margin-top: 0.5rem;
+            padding: 0.5rem 0;
+            border: 1px solid #e1e5e9;
+        }
+
+        .dropdown-menu.active {
+            display: block;
+        }
+
+        .dropdown:hover .dropdown-menu {
+            display: block;
+        }
+
+        .dropdown:hover .dropdown-toggle {
+            color: #667eea;
+        }
+
+        .dropdown:hover .dropdown-toggle::after {
+            transform: rotate(180deg);
+        }
+
+        .dropdown-menu a {
+            display: block;
+            padding: 0.75rem 1.5rem;
+            color: #333;
+            text-decoration: none;
+            transition: all 0.2s ease;
+            font-size: 0.95rem;
+            white-space: nowrap;
+        }
+
+        .dropdown-menu a:hover {
+            background: #f8f9fa;
+            color: #667eea;
+            padding-left: 1.75rem;
+        }
+
+        .container {
+            max-width: 820px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 2rem;
+        }
+
+        .platform-icon {
+            font-size: 4rem;
+            color: white;
+            margin-bottom: 1rem;
+            opacity: 0.95;
+        }
+
+        .title {
+            font-size: 3rem;
+            font-weight: 700;
+            color: white;
+            margin-bottom: 1rem;
+        }
+
+        .subtitle {
+            font-size: 1.2rem;
+            color: rgba(255, 255, 255, 0.9);
+        }
+
+        .download-form {
+            background: white;
+            padding: 2rem;
+            border-radius: 16px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+            margin-bottom: 2rem;
+        }
+
+        .input-group {
+            position: relative;
+            margin-bottom: 1.5rem;
+        }
+
+        .url-input {
+            width: 100%;
+            padding: 1rem 6rem 1rem 1rem;
+            border: 2px solid #e1e5e9;
+            border-radius: 12px;
+            font-size: 1rem;
+            transition: all 0.3s ease;
+            outline: none;
+        }
+
+        .url-input:focus {
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .paste-btn, .clear-btn {
+            position: absolute;
+            right: 1rem;
+            top: 50%;
+            transform: translateY(-50%);
+            padding: 0.5rem 1rem;
+            border: 1px solid #e1e5e9;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            transition: all 0.3s ease;
+            background: white;
+            color: #666;
+        }
+
+        .paste-btn:hover, .clear-btn:hover {
+            background: #f8f9fa;
+            border-color: #667eea;
+        }
+        .download-note {
+            margin: 0.75rem 0;
+            padding: 0.75rem 0.875rem;
+            background: #fff8e8;
+            border: 1px solid #ffe0a8;
+            border-radius: 10px;
+            color: #7a5a00;
+            font-size: 0.9rem;
+            line-height: 1.45;
+            display: flex;
+            align-items: flex-start;
+            gap: 0.5rem;
+        }
+
+        .download-note i {
+            color: #d48a00;
+            margin-top: 0.1rem;
+            position: relative;
+            top: 3px;
+        }
+        .download-btn {
+            width: 100%;
+            padding: 1rem 2rem;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 1.1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+        }
+
+        .download-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(102, 126, 234, 0.3);
+        }
+
+        .download-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .loading {
+            width: 20px;
+            height: 20px;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-top: 2px solid white;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .error-message {
+            color: #e74c3c;
+            background: #ffeaea;
+            padding: 1rem;
+            border-radius: 8px;
+            margin: 1rem 0;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .video-preview {
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+            padding: 2rem;
+            margin-top: 2rem;
+        }
+
+        .video-info {
+            display: flex;
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .video-thumbnail {
+            width: 200px;
+            height: 120px;
+            border-radius: 8px;
+            object-fit: cover;
+        }
+
+        .video-details h3 {
+            margin-bottom: 0.5rem;
+            color: #333;
+        }
+
+        .video-details p {
+            color: #666;
+            margin-bottom: 0.3rem;
+        }
+
+        .download-options {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+        }
+
+        .quality-option {
+            padding: 1rem;
+            border: 2px solid #e1e5e9;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-align: center;
+        }
+
+        .quality-option:hover {
+            border-color: #667eea;
+            background: #f8f9ff;
+        }
+
+        .quality-option.selected {
+            border-color: #667eea;
+            background: #667eea;
+            color: white;
+        }
+
+        .final-download-btn {
+            width: 100%;
+            padding: 1rem 2rem;
+            background: #27ae60;
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 1.1rem;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 1.5rem;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .final-download-btn:hover {
+            background: #229954;
+            transform: translateY(-1px);
+        }
+
+        .final-download-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .final-download-btn.converting {
+            background: #667eea;
+        }
+
+        .progress-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            height: 100%;
+            background: linear-gradient(90deg,
+                rgba(76, 201, 240, 0.95) 0%,
+                rgba(67, 97, 238, 0.95) 50%,
+                rgba(118, 75, 240, 0.95) 100%);
+            background-size: 200% 100%;
+            animation: gradient-shift 2s ease-in-out infinite;
+            transition: width 0.3s ease;
+            z-index: 0;
+            box-shadow: inset 0 0 20px rgba(255, 255, 255, 0.3);
+        }
+
+        @keyframes gradient-shift {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        .download-limit-info {
+            margin-top: 1rem;
+            padding: 1rem 1.5rem;
+            background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+            border-radius: 12px;
+            border: 1px solid #dee2e6;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+            animation: slideIn 0.3s ease-out;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .limit-content {
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+        }
+
+        .limit-text {
+            display: flex;
+            align-items: center;
+            color: #495057;
+            font-size: 0.95rem;
+        }
+
+        .limit-text strong {
+            color: #667eea;
+            font-size: 1.1rem;
+            font-weight: 700;
+            margin: 0 0.25rem;
+        }
+
+        .content-section {
+            background: white;
+            width: 100%;
+            padding: 3rem 0;
+            margin-top: 3rem;
+            line-height: 1.8;
+        }
+
+        .content-section-inner {
+            max-width: 820px;
+            margin: 0 auto;
+            padding: 0 2rem;
+        }
+
+        .content-section h2 {
+            color: #667eea;
+            margin-top: 2.5rem;
+            margin-bottom: 1rem;
+            font-size: 1.5rem;
+            font-weight: 600;
+        }
+
+        .content-section h3 {
+            color: #764ba2;
+            margin-top: 2rem;
+            margin-bottom: 0.75rem;
+            font-size: 1.25rem;
+            font-weight: 600;
+        }
+
+        .content-section p {
+            margin-bottom: 1.25rem;
+            color: #555;
+            font-size: 1rem;
+            line-height: 1.7;
+        }
+
+        .content-section ul {
+            margin: 1rem 0 1rem 2rem;
+            color: #555;
+        }
+
+        .content-section li {
+            margin-bottom: 0.75rem;
+            font-size: 1rem;
+            line-height: 1.6;
+        }
+
+        .faq-item {
+            margin-bottom: 1.5rem;
+            padding: 1rem;
+            background: #f8f9fa;
+            border-radius: 8px;
+        }
+
+        .faq-question {
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 0.75rem;
+            font-size: 1.0625rem;
+        }
+
+        .faq-answer {
+            color: #666;
+            font-size: 1rem;
+        }
+
+        @media (max-width: 1180px) {
+            .container {
+                padding: 1rem;
+            }
+
+            .title {
+                font-size: 1.75rem;
+                line-height: 1.3;
+            }
+
+            .subtitle {
+                font-size: 1rem;
+            }
+
+            .nav-container {
+                padding: 0 1rem;
+            }
+
+            .nav-brand {
+                font-size: 1.1rem;
+            }
+
+            .mobile-menu-toggle {
+                display: flex;
+            }
+
+            .nav-links {
+                display: none;
+                position: fixed;
+                top: 60px;
+                right: -30px;
+                background: white;
+                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+                border-radius: 8px;
+                padding: 1rem;
+                margin-top: 0.5rem;
+                margin-right: 1rem;
+                min-width: 200px;
+                flex-direction: column;
+                gap: 0.5rem;
+                z-index: 1000;
+            }
+
+            .nav-links.active {
+                display: flex;
+            }
+
+            .nav-link {
+                padding: 0.75rem 1rem;
+                font-size: 0.95rem;
+                border-radius: 6px;
+            }
+
+            .nav-link:hover {
+                background: #f8f9fa;
+            }
+
+            .nav-link::after {
+                display: none;
+            }
+            /* Mobile menu: show all items without dropdown */
+            .dropdown {
+                width: 100%;
+            }
+
+            .dropdown-toggle {
+                display: none;
+                margin-left: 0;
+                padding: 0.75rem 1rem;
+                width: 100%;
+                text-align: right;
+                border-radius: 6px;
+            }
+
+            .dropdown-toggle::after {
+                display: none;
+            }
+
+            .dropdown-menu {
+                display: block !important;
+                position: static !important;
+                background: transparent !important;
+                box-shadow: none !important;
+                border: none !important;
+                padding: 0 !important;
+                margin-top: 0 !important;
+                min-width: auto !important;
+            }
+
+            .dropdown-menu.active {
+                display: block !important;
+            }
+
+            .dropdown-menu a {
+                display: block;
+                padding: 0.75rem 1rem;
+                margin-left: 0.5rem;
+                border-radius: 6px;
+                text-align: right;
+                color: #333;
+                font-size: 0.9rem;
+                background: transparent;
+            }
+
+            .dropdown-menu a:hover {
+                background: #f8f9fa;
+                padding-left: 1rem;
+            }
+            /* Mobile menu: show all items without dropdown */
+            .dropdown {
+                width: 100%;
+            }
+
+            .dropdown-toggle {
+                display: none;
+                margin-left: 0;
+                padding: 0.75rem 1rem;
+                width: 100%;
+                text-align: right;
+                border-radius: 6px;
+            }
+
+            .dropdown-toggle::after {
+                display: none;
+            }
+
+            .dropdown-menu {
+                display: block !important;
+                position: static !important;
+                background: transparent !important;
+                box-shadow: none !important;
+                border: none !important;
+                padding: 0 !important;
+                margin-top: 0 !important;
+                min-width: auto !important;
+            }
+
+            .dropdown-menu.active {
+                display: block !important;
+            }
+
+            .dropdown-menu a {
+                display: block;
+                padding: 0.75rem 1rem;
+                margin-left: 0.5rem;
+                border-radius: 6px;
+                text-align: right;
+                color: #333;
+                font-size: 0.9rem;
+                background: transparent;
+            }
+
+            .dropdown-menu a:hover {
+                background: #f8f9fa;
+                padding-left: 1rem;
+            }
+
+            .video-info {
+                flex-direction: column;
+            }
+
+            .video-thumbnail {
+                width: 100%;
+            }
+
+            .download-options {
+                grid-template-columns: 1fr;
+            }
+
+            .content-section {
+                padding: 2rem 0;
+            }
+
+            .content-section-inner {
+                padding: 0 1.5rem;
+            }
+        }
+        /* Hide uncompiled Vue.js templates until app is ready */
+        [v-cloak] {
+            display: none;
+        }
+
+        /* Show loading spinner while Vue compiles */
+        #app:not([v-cloak]) {
+            opacity: 1;
+            transition: opacity 0.3s ease;
+        }
+
+        #app[v-cloak] {
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+    </style>
+</head>
+<body>
+            <nav>
+        <div class="nav-container">
+            <a href="/index.html" class="nav-brand">SaveVideoz</a>
+            <button class="mobile-menu-toggle" onclick="toggleMobileMenu()">
+                <i class="fas fa-bars"></i>
+                <span>Menu</span>
+            </button>
+            <div class="nav-links" id="navLinks">
+                <a href="/index.html" class="nav-link">Home</a>                <a href="/facebook-downloader.html" class="nav-link">Facebook</a>
+                <a href="/instagram-downloader.html" class="nav-link">Instagram</a>
+                
+                <a href="/twitter-downloader.html" class="nav-link">Twitter</a>
+                <a href="/linkedin-downloader.html" class="nav-link">LinkedIn</a>
+                <a href="/dailymotion-downloader.html" class="nav-link">Dailymotion</a>
+                <a href="/twitch-downloader.html" class="nav-link">Twitch</a>
+                <a href="/bilibili-downloader.html" class="nav-link active">Bilibili</a>
+            </div>
+        </div>
+    </nav>
+
+    <script>
+        function toggleMobileMenu() {
+            const navLinks = document.getElementById('navLinks');
+            navLinks.classList.toggle('active');
+        }
+
+        // Dropdown toggles on hover (CSS handles it), no click handler needed
+        // Close mobile menu on link click
+        document.querySelectorAll('.dropdown-menu a').forEach(link => {
+            link.addEventListener('click', function() {
+                const navLinks = document.getElementById('navLinks');
+                if (navLinks.classList.contains('active')) {
+                    navLinks.classList.remove('active');
+                }
+            });
+        });
+    </script>
+
+    <div id="app" v-cloak>
+        <div class="container">
+            <div class="header">
+                <div class="platform-icon"><i class="fas fa-play-circle"></i></div>
+                <h1 class="title">Bilibili Video Downloader (哔哩哔哩)</h1>
+                <p class="subtitle">Save videos from Bilibili in HD and 4K quality. Paste the video link to download anime, music, and more.</p>
+            </div>
+
+            <div class="download-form">
+                <div class="input-group">
+                    <input
+                        type="url"
+                        v-model="videoUrl"
+                        placeholder="Paste Bilibili video URL here..."
+                        class="url-input"
+                        @keyup.enter="fetchVideo"
+                    >
+                    <button v-if="!videoUrl" @click="pasteFromClipboard" class="paste-btn" title="Paste from clipboard">
+                        <i class="fas fa-clipboard"></i>
+                        <span>Paste</span>
+                    </button>
+                    <button v-if="videoUrl" @click="clearUrl" class="clear-btn" title="Clear URL">
+                        <i class="fas fa-times"></i>
+                        <span>Clear</span>
+                    </button>
+                </div>
+
+                <div class="download-note">
+                    <i class="fas fa-info-circle"></i>
+                    <span>We cannot guarantee every video can be downloaded. Some platforms block downloads due to privacy settings, login walls, regional restrictions, or copyright rules.</span>
+                </div>
+                <button @click="fetchVideo" :disabled="!isValidUrl || loading" class="download-btn">
+                    <div v-if="loading" class="loading"></div>
+                    <i v-else class="fas fa-download"></i>
+                    {{ loading ? 'Processing...' : 'Fetch Video' }}
+                </button>
+
+                <div v-if="error" class="error-message">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    {{ error }}
+                </div>
+            </div>
+
+            <div v-if="videoData" class="video-preview">
+                <div class="video-info">
+                    <img :src="videoData.thumbnail" alt="Video thumbnail" class="video-thumbnail">
+                    <div class="video-details">
+                        <h3>{{ videoData.title }}</h3>
+                        <p><strong>Duration:</strong> {{ videoData.duration }}</p>
+                        <p><strong>Platform:</strong> {{ videoData.platform }}</p>
+                    </div>
+                </div>
+
+                <div class="download-options">
+                    <div
+                        v-for="option in videoData.formats"
+                        :key="option.quality"
+                        @click="selectedFormat = option"
+                        :class="['quality-option', { selected: selectedFormat?.quality === option.quality }]"
+                    >
+                        <div><strong>{{ option.quality }}</strong></div>
+                        <div>{{ option.format }}</div>
+                        <div v-if="option.size">{{ option.size }}</div>
+                    </div>
+                </div>
+
+                <button
+                    @click="downloadVideo"
+                    :disabled="!selectedFormat || downloadLoading"
+                    class="final-download-btn"
+                    :class="{ 'converting': downloadLoading }"
+                >
+                    <div v-if="downloadLoading" class="progress-overlay" :style="{ width: downloadProgress + '%' }"></div>
+                    <span style="display: flex; align-items: center; justify-content: center; gap: 10px; position: relative; z-index: 1;">
+                        <div v-if="downloadLoading" class="loading"></div>
+                        <i v-else class="fas fa-download"></i>
+                        <span>{{ downloadLoading ? `Converting... ${Math.round(downloadProgress)}%` : `Download ${selectedFormat?.quality || 'Video'}` }}</span>
+                    </span>
+                </button>
+
+                <div class="download-limit-info">
+                    <div class="limit-content">
+                        <div class="limit-text">
+                            <i class="fas fa-shield-alt"></i> <strong>Download Limit:</strong> {{ downloadsRemaining !== null ? downloadsRemaining : maxDownloadsPerHour }} / {{ maxDownloadsPerHour }} downloads remaining
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="content-section">
+            <div class="content-section-inner">
+                <h2>Download Bilibili Videos Free Online - 哔哩哔哩 Downloader</h2>
+
+                <p>Welcome to the best <strong>Bilibili video downloader</strong> available online. Download videos from 哔哩哔哩 in HD, Full HD (1080p), and 4K quality directly to your device. No software installation required, no registration needed, and completely free to use. Perfect for downloading anime, music videos, gaming content, and entertainment from the world's largest video sharing platform for Chinese content.</p>
+
+                <p>Our advanced <strong>Bilibili downloader</strong> allows you to save videos in multiple formats including MP4, WebM, and more. Whether you need to download anime series, gaming videos, educational content, or music from Bilibili (哔哩哔哩), our tool handles it all. Simply paste the Bilibili video URL, select your preferred quality, and download in seconds.</p>
+
+                <h3>Why Choose Our Bilibili Video Downloader?</h3>
+                <p>Unlike other downloaders that require software installation or browser extensions, our online tool works directly in your browser. This means you can download Bilibili videos on any device without installing anything. Our service is updated regularly to ensure compatibility with Bilibili's latest updates and security measures.</p>
+
+                <h2>Features of Our Bilibili Downloader</h2>
+                <ul>
+                    <li>Download Bilibili videos in HD (720p), Full HD (1080p), and 4K quality</li>
+                    <li>Support for multiple video formats (MP4, WebM)</li>
+                    <li>Download audio-only tracks (MP3 extraction)</li>
+                    <li>Fast download speeds with optimized servers</li>
+                    <li>No watermarks added to downloaded videos</li>
+                    <li>Download videos of any length</li>
+                    <li>No registration or account creation required</li>
+                    <li>Completely free with no hidden charges</li>
+                    <li>Works on all devices - desktop, mobile, and tablet</li>
+                    <li>Secure and private - no data collection</li>
+                    <li>Compatible with all major browsers</li>
+                    <li>Chinese language support with full interface localization</li>
+                </ul>
+
+                <h2>How to Download Bilibili Videos</h2>
+                <ol>
+                    <li><strong>Find the Video:</strong> Open Bilibili and find the video you want to download.</li>
+                    <li><strong>Copy the Link:</strong> Click the "Share" button on the video and then select "Copy Link".</li>
+                    <li><strong>Paste and Download:</strong> Paste the link into the input box on this page, click "Fetch Video", and then select your desired quality.</li>
+                </ol>
+
+                <h2>Features of Our Bilibili Downloader</h2>
+                <ul>
+                    <li><strong>4K Quality Support:</strong> Download Bilibili videos in stunning 4K quality when available.</li>
+                    <li><strong>Anime and Gaming Content:</strong> Perfect for saving your favorite anime episodes and gaming moments.</li>
+                    <li><strong>Subtitle Downloads:</strong> Option to download subtitles along with the video.</li>
+                    <li><strong>Fast and Free:</strong> Our service is quick, easy to use, and completely free.</li>
+                    <li><strong>No Registration Needed:</strong> Download videos without creating an account.</li>
+                </ul>
+
+                <h2>Frequently Asked Questions (FAQ)</h2>
+
+                <div class="faq-item">
+                    <div class="faq-question">Can I download videos that are region-locked?</div>
+                    <div class="faq-answer">Our ability to download region-locked videos may be limited. If a video is not available in your region, our tool may not be able to access it.</div>
+                </div>
+
+                <div class="faq-item">
+                    <div class="faq-question">Does this tool support "Bangumi" (premium series)?</div>
+                    <div class="faq-answer">Our downloader is designed for publicly available videos. Premium or subscription-only content, such as some "Bangumi" series, cannot be downloaded.</div>
+                </div>
+
+                <div class="faq-item">
+                    <div class="faq-question">What is Bilibili?</div>
+                    <div class="faq-answer">Bilibili (哔哩哔哩) is a popular video sharing platform based in China, known for its extensive library of anime, gaming content, and user-generated videos.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script defer src="client-extractors.js"></script>
+    <footer style="background: #f8f9fa; padding: 3rem 2rem; color: #666; border-top: 1px solid #e1e5e9; margin-top: 3rem;">
+        <div style="max-width: 1200px; margin: 0 auto;">
+            <!-- Footer Grid -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 2rem; margin-bottom: 2rem;">
+                <!-- SaveVideoZ Info -->
+                <div>
+                    <h4 style="color: #667eea; margin-bottom: 1rem; font-size: 1rem; font-weight: 600;">SaveVideoZ</h4>
+                    <p style="font-size: 0.9rem; line-height: 1.6; margin-bottom: 0.5rem;">Free online video downloader for all major social media platforms.</p>
+                    <p style="font-size: 0.85rem; color: #999;">Fast • Secure • No Registration</p>
+                </div>
+
+                <!-- Platform Downloads -->
+                <div>
+                    <h4 style="color: #667eea; margin-bottom: 1rem; font-size: 1rem; font-weight: 600;">Platform Downloaders</h4>
+                    <ul style="list-style: none; font-size: 0.9rem;">
+                        <li style="margin-bottom: 0.5rem;"><a href="/facebook-downloader.html" style="color: #667eea; text-decoration: none;">Facebook Video Downloader</a></li>
+                        <li style="margin-bottom: 0.5rem;"><a href="/instagram-downloader.html" style="color: #667eea; text-decoration: none;">Instagram Downloader</a></li>
+                        <li style="margin-bottom: 0.5rem;"><a href="/twitter-downloader.html" style="color: #667eea; text-decoration: none;">Twitter Downloader</a></li>
+                        <li style="margin-bottom: 0.5rem;"><a href="/linkedin-downloader.html" style="color: #667eea; text-decoration: none;">LinkedIn Downloader</a></li>
+                        <li style="margin-bottom: 0.5rem;"><a href="/twitch-downloader.html" style="color: #667eea; text-decoration: none;">Twitch Downloader</a></li>
+                        <li style="margin-bottom: 0.5rem;"><a href="/bilibili-downloader.html" style="color: #667eea; text-decoration: none;">Bilibili Downloader</a></li>
+                        <li style="margin-bottom: 0.5rem;"><a href="/dailymotion-downloader.html" style="color: #667eea; text-decoration: none;">Dailymotion Downloader</a></li>
+                    </ul>
+                </div>
+
+                <!-- Information -->
+                <div>
+                    <h4 style="color: #667eea; margin-bottom: 1rem; font-size: 1rem; font-weight: 600;">Resources</h4>
+                    <ul style="list-style: none; font-size: 0.9rem;">
+                        <li style="margin-bottom: 0.5rem;"><a href="/articles.html" style="color: #667eea; text-decoration: none;">Platform Guides & Articles</a></li>
+                    </ul>
+                </div>
+
+                <div>
+                    <h4 style="color: #667eea; margin-bottom: 1rem; font-size: 1rem; font-weight: 600;">Information</h4>
+                    <ul style="list-style: none; font-size: 0.9rem;">
+                        <li style="margin-bottom: 0.5rem;"><a href="/privacy.html" style="color: #667eea; text-decoration: none;">Privacy Policy</a></li>
+                        <li style="margin-bottom: 0.5rem;"><a href="/privacy.html" style="color: #667eea; text-decoration: none;">About Us</a></li>
+                        <li style="margin-bottom: 0.5rem;"><a href="https://mp3audioconverter.com/" target="_blank" style="color: #667eea; text-decoration: none;">Partner: MP3 Audio Converter</a></li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Footer Bottom -->
+            <div style="border-top: 1px solid #e1e5e9; padding-top: 2rem; text-align: center; font-size: 0.85rem;">
+                <p style="margin-bottom: 0.5rem;">&copy; 2025 SaveVideoZ. All rights reserved.</p>
+                <p style="color: #999;">Download videos from Instagram, Facebook, Twitter, LinkedIn, Twitch, Bilibili, and Dailymotion for free.</p>
+            </div>
+        </div>
+    </footer>
+
+    <script defer src="app.js"></script>
+    <script defer>
+        document.addEventListener('DOMContentLoaded', function() {
+            if (typeof createVideoDownloaderApp !== 'undefined') {
+                createVideoDownloaderApp('bilibili.com').mount('#app');
+            }
+        });
+    </script>
+</body>
+</html>

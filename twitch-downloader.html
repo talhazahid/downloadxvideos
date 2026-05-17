@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="google-adsense-account" content="ca-pub-1039785764922996">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='grad' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' style='stop-color:%23667eea;stop-opacity:1' /%3E%3Cstop offset='100%25' style='stop-color:%23764ba2;stop-opacity:1' /%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='100' height='100' rx='20' fill='url(%23grad)'/%3E%3Cpath d='M30 35 L30 65 L65 50 Z' fill='white'/%3E%3Cpath d='M45 55 L70 70 L70 75 L40 60 Z' fill='white' opacity='0.8'/%3E%3C/svg%3E">
+    <title>Twitch Video Downloader – Download Clips & VODs HD | SaveVideoz</title>
+    <meta name="description" content="Download Twitch clips and VODs in HD. SaveVideoz lets you save highlights and past streams as MP4 for free. No software, no login – just paste and download.">
+    <link rel="canonical" href="https://savevideoz.com/twitch-downloader.html">
+    <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Twitch Video Downloader", "url": "https://savevideoz.com/twitch-downloader.html", "description": "Free online Twitch video downloader for clips and VODs in HD quality", "applicationCategory": "MultimediaApplication", "aggregateRating": {"@type": "AggregateRating", "ratingValue": "5", "ratingCount": "2084", "bestRating": "5", "worstRating": "1"}, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "featureList": "Twitch clips download, VOD download, HD quality, No registration required, Fast download"}</script>
+    <link rel="preconnect" href="https://unpkg.com" crossorigin>
+    <script defer src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script defer src="https://unpkg.com/axios/dist/axios.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet" media="print" onload="this.media='all';">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); min-height: 100vh; }
+                nav { background: white; padding: 1rem 0; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08); position: sticky; top: 0; z-index: 100; }
+        .nav-container { width: 100%; max-width: 100%; padding: 0 2rem; display: flex; align-items: center; justify-content: space-between; }
+        .nav-brand { font-size: 1.25rem; font-weight: 700; color: #667eea; text-decoration: none; white-space: nowrap; }
+        .mobile-menu-toggle { display: none; background: #667eea; color: white; border: none; padding: 0.75rem 1.5rem; border-radius: 8px; font-size: 1rem; cursor: pointer; align-items: center; gap: 0.5rem; font-weight: 500; }
+        .nav-links { display: flex; gap: 2rem; align-items: center; flex-wrap: wrap; flex: 1; justify-content: flex-end; max-width: 100%; }
+        .nav-link { padding: 0.5rem 0; color: #333; text-decoration: none; transition: all 0.2s ease; font-weight: 500; font-size: 0.95rem; white-space: nowrap; position: relative; }
+        .nav-link::after { content: ''; position: absolute; bottom: 0; left: 0; width: 0; height: 2px; background: #667eea; transition: width 0.3s ease; }
+        .nav-link:hover::after, .nav-link.active::after { width: 0; }
+        .nav-link:hover { color: #667eea; }
+        .nav-link.active { color: #667eea; font-weight: 600; }
+        .dropdown { position: relative; display: inline-block; }
+        .dropdown-toggle { display: flex; align-items: center; gap: 0.4rem; padding: 0.5rem 0; color: #333; text-decoration: none; transition: all 0.2s ease; font-weight: 500; font-size: 0.95rem; cursor: pointer; background: none; border: none; position: relative; margin-left: 0.5rem; }
+        .dropdown-toggle::after { content: '▼'; font-size: 0.6rem; transition: transform 0.3s ease; display: inline-block; margin-left: 0.2rem; position: absolute; right: -3px; left: auto; top: 12px; margin: 0; }
+        .dropdown-toggle:hover { color: #667eea; }
+        .dropdown-toggle.active::after { transform: rotate(180deg); }
+        .dropdown-menu { display: none; position: absolute; background: white; min-width: 200px; box-shadow: 0 8px 16px rgba(0, 0, 0, 0.1); border-radius: 8px; z-index: 1001; top: 100%; right: -30px; margin-top: 0.5rem; padding: 0.5rem 0; border: 1px solid #e1e5e9; }
+        .dropdown-menu.active { display: block; }
+        .dropdown:hover .dropdown-menu { display: block; }
+        .dropdown:hover .dropdown-toggle { color: #667eea; }
+        .dropdown:hover .dropdown-toggle::after { transform: rotate(180deg); }
+        .dropdown-menu a { display: block; padding: 0.75rem 1.5rem; color: #333; text-decoration: none; transition: all 0.2s ease; font-size: 0.95rem; white-space: nowrap; }
+        .dropdown-menu a:hover { background: #f8f9fa; color: #667eea; padding-left: 1.75rem; }
+        .container { max-width: 820px; margin: 0 auto; padding: 2rem; }
+        .header { text-align: center; margin-bottom: 2rem; }
+        .title { font-size: 3rem; font-weight: 700; color: white; }
+        .subtitle { font-size: 1.2rem; color: rgba(255,255,255,0.9); margin-top: 1rem; }
+        .download-form { background: white; padding: 2rem; border-radius: 16px; }
+        .input-group { position: relative; margin-bottom: 1.5rem; }
+        .url-input { width: 100%; padding: 1rem 6rem 1rem 1rem; border: 2px solid #e1e5e9; border-radius: 12px; }
+        .url-input:focus { border-color: #667eea; box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1); outline: none; }
+        .paste-btn, .clear-btn { position: absolute; right: 1rem; top: 50%; transform: translateY(-50%); padding: 0.5rem 1rem; border: 1px solid #e1e5e9; border-radius: 8px; font-size: 0.9rem; cursor: pointer; display: inline-flex; align-items: center; gap: 0.4rem; transition: all 0.3s ease; background: white; color: #666; }
+        .paste-btn:hover, .clear-btn:hover { background: #f8f9fa; border-color: #667eea; }
+        .download-note {
+            margin: 0.75rem 0;
+            padding: 0.75rem 0.875rem;
+            background: #fff8e8;
+            border: 1px solid #ffe0a8;
+            border-radius: 10px;
+            color: #7a5a00;
+            font-size: 0.9rem;
+            line-height: 1.45;
+            display: flex;
+            align-items: flex-start;
+            gap: 0.5rem;
+        }
+
+        .download-note i {
+            color: #d48a00;
+            margin-top: 0.1rem;
+            position: relative;
+            top: 3px;
+        }
+        .download-btn { width: 100%; padding: 1rem 2rem; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border: none; border-radius: 12px; cursor: pointer; margin-top: 1rem; font-size: 1.1rem; font-weight: 600; transition: all 0.3s ease; display: flex; align-items: center; justify-content: center; gap: 0.5rem; }
+        .download-btn:hover { transform: translateY(-2px); box-shadow: 0 10px 25px rgba(102, 126, 234, 0.3); }
+        .download-btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+        .loading { width: 20px; height: 20px; border: 2px solid rgba(255, 255, 255, 0.3); border-top: 2px solid white; border-radius: 50%; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .video-preview { background: white; padding: 2rem; border-radius: 16px; margin-top: 2rem; }
+        .video-thumbnail { width: 200px; height: 120px; border-radius: 8px; object-fit: cover; margin-bottom: 1rem; }
+        .download-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; margin: 2rem 0; }
+        .quality-option { padding: 1rem; border: 2px solid #e1e5e9; border-radius: 8px; text-align: center; cursor: pointer; }
+        .quality-option.selected { border-color: #667eea; background: #667eea; color: white; }
+        .final-download-btn { width: 100%; padding: 1rem; background: #27ae60; color: white; border: none; border-radius: 12px; cursor: pointer; }
+        .content-section { background: white; padding: 3rem 0; margin-top: 3rem; }
+        .content-section-inner { max-width: 820px; margin: 0 auto; padding: 0 2rem; }
+        .content-section h2 { color: #667eea; margin: 2rem 0 1rem 0; }
+        .content-section p { margin-bottom: 1rem; color: #555; line-height: 1.7; }
+        .content-section ul { margin: 1rem 0 1rem 2rem; }
+            @media (max-width: 1180px) {
+            .nav-container { padding: 0 1rem; justify-content: space-between; }
+            .nav-brand { font-size: 1.1rem; }
+            .mobile-menu-toggle { display: flex; }
+            .nav-links { display: none; position: fixed; top: 60px; right: 0; background: white; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15); border-radius: 8px; padding: 1rem; margin-top: 0.5rem; margin-right: 1rem; min-width: 200px; flex-direction: column; gap: 0.5rem; z-index: 1000; }
+            .nav-links.active { display: flex; }
+            .nav-link { padding: 0.75rem 1rem; font-size: 0.95rem; text-align: right; border-radius: 6px; }
+            .nav-link:hover { background: #f8f9fa; }
+            .nav-link::after { display: none; }
+            .dropdown { width: 100%; }
+            .dropdown-toggle { display: none; margin-left: 0; padding: 0.75rem 1rem; width: 100%; text-align: right; border-radius: 6px; }
+            .dropdown-toggle::after { display: none; }
+            .dropdown-menu { display: block !important; position: static !important; background: transparent !important; box-shadow: none !important; border: none !important; padding: 0 !important; margin-top: 0 !important; min-width: auto !important; }
+            .dropdown-menu.active { display: block !important; }
+            .dropdown-menu a { display: block; padding: 0.75rem 1rem; margin-left: 0.5rem; border-radius: 6px; text-align: right; color: #333; font-size: 0.9rem; background: transparent; }
+            .dropdown-menu a:hover { background: #f8f9fa; padding-left: 1rem; }
+        }
+        /* Hide uncompiled Vue.js templates until app is ready */
+        [v-cloak] {
+            display: none;
+        }
+
+        /* Show loading spinner while Vue compiles */
+        #app:not([v-cloak]) {
+            opacity: 1;
+            transition: opacity 0.3s ease;
+        }
+
+        #app[v-cloak] {
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+    </style>
+</head>
+<body>
+        <nav>
+        <div class="nav-container">
+            <a href="/index.html" class="nav-brand">SaveVideoz</a>
+            <button class="mobile-menu-toggle" onclick="toggleMobileMenu()">
+                <i class="fas fa-bars"></i>
+                <span>Menu</span>
+            </button>
+            <div class="nav-links" id="navLinks">
+                <a href="/index.html" class="nav-link">Home</a>                <a href="/facebook-downloader.html" class="nav-link">Facebook</a>
+                <a href="/instagram-downloader.html" class="nav-link">Instagram</a>
+                
+                <a href="/twitter-downloader.html" class="nav-link">Twitter</a>
+                <a href="/linkedin-downloader.html" class="nav-link">LinkedIn</a>
+                <a href="/dailymotion-downloader.html" class="nav-link">Dailymotion</a>
+                <a href="/twitch-downloader.html" class="nav-link active">Twitch</a>
+                <a href="/bilibili-downloader.html" class="nav-link">Bilibili</a>
+            </div>
+        </div>
+    </nav>
+
+    <script>
+        function toggleMobileMenu() {
+            const navLinks = document.getElementById('navLinks');
+            navLinks.classList.toggle('active');
+        }
+
+        // Dropdown toggles on hover (CSS handles it), no click handler needed
+        // Close mobile menu on link click
+        document.querySelectorAll('.dropdown-menu a').forEach(link => {
+            link.addEventListener('click', function() {
+                const navLinks = document.getElementById('navLinks');
+                if (navLinks.classList.contains('active')) {
+                    navLinks.classList.remove('active');
+                }
+            });
+        });
+    </script>
+    <div id="app" v-cloak>
+        <div class="container">
+            <div class="header">
+                <h1 class="title">Twitch Clip & VOD Downloader</h1>
+                <p class="subtitle">Save your favorite Twitch clips and VODs in HD quality. Paste the link to download gaming moments, highlights, and more.</p>
+            </div>
+            <div class="download-form">
+                <div class="input-group">
+                    <input type="url" v-model="videoUrl" placeholder="Paste Twitch clip or VOD URL here..." class="url-input" @keyup.enter="fetchVideo">
+                    <button v-if="!videoUrl" @click="pasteFromClipboard" class="paste-btn" title="Paste from clipboard">
+                        <i class="fas fa-clipboard"></i>
+                        <span>Paste</span>
+                    </button>
+                    <button v-if="videoUrl" @click="clearUrl" class="clear-btn" title="Clear URL">
+                        <i class="fas fa-times"></i>
+                        <span>Clear</span>
+                    </button>
+                </div>
+                <div class="download-note">
+                    <i class="fas fa-info-circle"></i>
+                    <span>We cannot guarantee every video can be downloaded. Some platforms block downloads due to privacy settings, login walls, regional restrictions, or copyright rules.</span>
+                </div>
+                <button @click="fetchVideo" :disabled="!isValidUrl || loading" class="download-btn">
+                    <div v-if="loading" class="loading"></div>
+                    <i v-else class="fas fa-download"></i>
+                    {{ loading ? 'Processing...' : 'Fetch Video' }}
+                </button>
+            </div>
+            <div v-if="videoData" class="video-preview">
+                <img :src="videoData.thumbnail" alt="Thumbnail" class="video-thumbnail">
+                <h3>{{ videoData.title }}</h3>
+                <div v-if="videoData.downloadDisabled" style="background: #f8d7da; border: 1px solid #f5c6cb; color: #721c24; padding: 1rem; border-radius: 8px; margin: 1rem 0;">
+                    <i class="fas fa-exclamation-circle"></i>
+                    <strong>Cannot Download:</strong> {{ videoData.downloadDisabledReason }}
+                </div>
+                <div class="download-options">
+                    <div v-for="option in videoData.formats" :key="option.quality" @click="selectedFormat = option" :class="['quality-option', { selected: selectedFormat?.quality === option.quality }]">
+                        {{ option.quality }}
+                    </div>
+                </div>
+                <button @click="downloadVideo" :disabled="videoData.downloadDisabled" class="final-download-btn" :style="videoData.downloadDisabled ? 'opacity: 0.5; cursor: not-allowed;' : ''">
+                    {{ videoData.downloadDisabled ? 'Download Not Available' : 'Download' }}
+                </button>
+            </div>
+        </div>
+        <div class="content-section">
+            <div class="content-section-inner">
+                <h2>Download Twitch Videos - Free Clips & VOD Downloader</h2>
+                <p>Welcome to the ultimate <strong>Twitch downloader</strong> tool for saving your favorite gaming moments. Download Twitch clips directly to your device in HD quality. Our web-based Twitch video downloader is completely free, requires no registration, and works seamlessly on all devices including computers, tablets, and smartphones.</p>
+
+                <div style="background: #fff3cd; border: 1px solid #ffc107; padding: 1.5rem; border-radius: 8px; margin: 2rem 0;">
+                    <p><strong style="color: #856404;">⚠️ Important Limitation:</strong></p>
+                    <p style="margin-top: 0.5rem; color: #856404;"><strong>We only support Twitch clips under 5 minutes</strong>. This restriction is in place because:</p>
+                    <ul style="margin: 1rem 0 1rem 2rem; color: #856404;">
+                        <li>Full VODs can be extremely large (10GB+) and require significant processing</li>
+                        <li>Clips (under 5 minutes) are optimized for fast, reliable downloads</li>
+                        <li>5-minute limit ensures you get your downloads quickly</li>
+                    </ul>
+                    <p style="margin-top: 1rem; color: #856404;"><strong>To download longer content:</strong> Find official clips from the streamer or community clip compilations instead of full VOD archives.</p>
+                </div>
+
+                <h2>Why Download Twitch Videos?</h2>
+                <p>Twitch is the world's leading live streaming platform for gaming, esports, creative content, and more. With millions of hours of content streaming daily, you might want to save your favorite moments - whether it's an epic gaming highlight, a professional esports match, or creative content from your favorite streamers. Our Twitch downloader makes it easy to save these videos for offline viewing.</p>
+
+                <h2>Key Features</h2>
+                <ul>
+                    <li>Download Twitch clips in HD quality (1080p, 720p, 480p)</li>
+                    <li>Download full VOD (Video On Demand) streams</li>
+                    <li>Download Twitch highlights</li>
+                    <li>100% Free service with no hidden charges</li>
+                    <li>No software installation required</li>
+                    <li>Works on all devices and operating systems</li>
+                    <li>Fast and reliable download speeds</li>
+                    <li>Multiple format support including MP4</li>
+                    <li>No account or registration needed</li>
+                    <li>Secure and private - no data collection</li>
+                </ul>
+
+                <h2>How to Download Twitch Clips & VODs</h2>
+                <ol>
+                    <li><strong>Find the Clip or VOD:</strong> Open Twitch and find the clip or VOD you want to download.</li>
+                    <li><strong>Copy the Link:</strong> Click the "Share" button on the video and then select "Copy Link".</li>
+                    <li><strong>Paste and Download:</strong> Paste the link into the input box on this page, click "Fetch Video", and then select your desired quality.</li>
+                </ol>
+
+                <h2>Features of Our Twitch Downloader</h2>
+                <ul>
+                    <li><strong>Clips and VODs:</strong> Download both short clips and full Video-on-Demand (VOD) streams.</li>
+                    <li><strong>HD Quality:</strong> Save videos in up to 1080p resolution with 60fps.</li>
+                    <li><strong>Audio-Only Option:</strong> Extract the audio from a stream and download it as an MP3.</li>
+                    <li><strong>Free and Unlimited:</strong> Download as many Twitch videos as you want for free.</li>
+                    <li><strong>No Account Needed:</strong> You don't need a Twitch account to use our downloader.</li>
+                </ul>
+
+                <h2>Frequently Asked Questions (FAQ)</h2>
+
+                <div class="faq-item">
+                    <div class="faq-question">Can I download subscriber-only VODs?</div>
+                    <div class="faq-answer">No, our tool can only access and download publicly available clips and VODs. Subscriber-only content is protected and cannot be downloaded.</div>
+                </div>
+
+                <div class="faq-item">
+                    <div class="faq-question">How long does it take to download a VOD?</div>
+                    <div class="faq-answer">The download time for a VOD depends on its length and quality. Longer VODs can take a significant amount of time to process and download.</div>
+                </div>
+
+                <div class="faq-item">
+                    <div class="faq-question">What is a Twitch VOD?</div>
+                    <div class="faq-answer">A VOD (Video on Demand) is a recording of a past live stream on Twitch. Streamers can choose to save their past broadcasts as VODs for their viewers to watch later.</div>
+                </div>
+
+                <h2>About Twitch</h2>
+                <p>Twitch is an Amazon-owned live streaming platform launched in 2011. It's the primary platform for gaming content with millions of streamers and viewers worldwide. Twitch also supports creative content, music, and "Just Chatting" categories. With its community-driven approach and interactive features, Twitch has become the leading live streaming platform in the world. Our downloader helps you preserve and share your favorite Twitch moments.</p>
+
+                <h2>Download Tips</h2>
+                <ul>
+                    <li>Choose 1080p quality for best visual clarity</li>
+                    <li>Use 720p for faster downloads on slower connections</li>
+                    <li>Consider storage space for longer VODs</li>
+                    <li>Check video availability - old VODs may expire</li>
+                    <li>Always respect streamer's content rights</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+    <script defer src="client-extractors.js"></script>
+    <footer style="background: #f8f9fa; padding: 3rem 2rem; color: #666; border-top: 1px solid #e1e5e9; margin-top: 3rem;">
+        <div style="max-width: 1200px; margin: 0 auto;">
+            <!-- Footer Grid -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 2rem; margin-bottom: 2rem;">
+                <!-- SaveVideoZ Info -->
+                <div>
+                    <h4 style="color: #667eea; margin-bottom: 1rem; font-size: 1rem; font-weight: 600;">SaveVideoZ</h4>
+                    <p style="font-size: 0.9rem; line-height: 1.6; margin-bottom: 0.5rem;">Free online video downloader for all major social media platforms.</p>
+                    <p style="font-size: 0.85rem; color: #999;">Fast • Secure • No Registration</p>
+                </div>
+
+                <!-- Platform Downloads -->
+                <div>
+                    <h4 style="color: #667eea; margin-bottom: 1rem; font-size: 1rem; font-weight: 600;">Platform Downloaders</h4>
+                    <ul style="list-style: none; font-size: 0.9rem;">
+                        <li style="margin-bottom: 0.5rem;"><a href="/facebook-downloader.html" style="color: #667eea; text-decoration: none;">Facebook Video Downloader</a></li>
+                        <li style="margin-bottom: 0.5rem;"><a href="/instagram-downloader.html" style="color: #667eea; text-decoration: none;">Instagram Downloader</a></li>
+                        <li style="margin-bottom: 0.5rem;"><a href="/twitter-downloader.html" style="color: #667eea; text-decoration: none;">Twitter Downloader</a></li>
+                        <li style="margin-bottom: 0.5rem;"><a href="/linkedin-downloader.html" style="color: #667eea; text-decoration: none;">LinkedIn Downloader</a></li>
+                        <li style="margin-bottom: 0.5rem;"><a href="/twitch-downloader.html" style="color: #667eea; text-decoration: none;">Twitch Downloader</a></li>
+                        <li style="margin-bottom: 0.5rem;"><a href="/bilibili-downloader.html" style="color: #667eea; text-decoration: none;">Bilibili Downloader</a></li>
+                        <li style="margin-bottom: 0.5rem;"><a href="/dailymotion-downloader.html" style="color: #667eea; text-decoration: none;">Dailymotion Downloader</a></li>
+                    </ul>
+                </div>
+
+                <!-- Information -->
+                <div>
+                    <h4 style="color: #667eea; margin-bottom: 1rem; font-size: 1rem; font-weight: 600;">Resources</h4>
+                    <ul style="list-style: none; font-size: 0.9rem;">
+                        <li style="margin-bottom: 0.5rem;"><a href="/articles.html" style="color: #667eea; text-decoration: none;">Platform Guides & Articles</a></li>
+                    </ul>
+                </div>
+
+                <div>
+                    <h4 style="color: #667eea; margin-bottom: 1rem; font-size: 1rem; font-weight: 600;">Information</h4>
+                    <ul style="list-style: none; font-size: 0.9rem;">
+                        <li style="margin-bottom: 0.5rem;"><a href="/privacy.html" style="color: #667eea; text-decoration: none;">Privacy Policy</a></li>
+                        <li style="margin-bottom: 0.5rem;"><a href="/privacy.html" style="color: #667eea; text-decoration: none;">About Us</a></li>
+                        <li style="margin-bottom: 0.5rem;"><a href="https://mp3audioconverter.com/" target="_blank" style="color: #667eea; text-decoration: none;">Partner: MP3 Audio Converter</a></li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Footer Bottom -->
+            <div style="border-top: 1px solid #e1e5e9; padding-top: 2rem; text-align: center; font-size: 0.85rem;">
+                <p style="margin-bottom: 0.5rem;">&copy; 2025 SaveVideoZ. All rights reserved.</p>
+                <p style="color: #999;">Download videos from Instagram, Facebook, Twitter, LinkedIn, Twitch, Bilibili, and Dailymotion for free.</p>
+            </div>
+        </div>
+    </footer>
+
+    <script defer src="app.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            if (typeof createVideoDownloaderApp !== 'undefined') {
+                createVideoDownloaderApp('twitch.tv').mount('#app');
+            }
+        });
+    </script>
+</body>
+</html>

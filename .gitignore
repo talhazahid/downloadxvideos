@@ -68,3 +68,20 @@ Thumbs.db
 # Build outputs
 dist/
 build/
+
+# Local/VPS runtime artifacts and sync files
+.wwebjs_auth/
+thumbnails/
+.tmp/
+.tmp_push_worktree_*/
+.local_only_files*
+.ytdlp-last-check
+.env.monitor
+.vps_filelist.txt
+*.backup
+*.backup.*
+*.bak
+*.bak_*
+*.corrupted*
+*.vps
+*.vps.*

@@ -1,0 +1,15 @@
+• Via SSH using your host alias from C:\Users\talha\.ssh\config.
+
+  After fixing the savevideoz entry (it was User root and was failing), the connection is:
+
+  Host savevideoz
+    HostName YOUR_SERVER_IP
+    User ubuntu
+    IdentityFile ~/.ssh/id_ed25519
+
+  So I connected with:                                                                                                                                                                                                     
+                                                                                                                                                                                                                           
+  ssh savevideoz                                                                                                                                                                                                           
+  cd ~/savevideospk                                                                                                                                                                                                        
+
+  (While debugging I also tested ssh -J contabo ubuntu@YOUR_SERVER_IP, but direct ssh savevideoz works now.)

@@ -267,9 +267,19 @@ const ClientExtractors = {
         try {
             console.log('Extracting Instagram video via client-side:', url);
 
-            // Extract shortcode from URL
-            const shortcode = url.match(/(?:p|reel|tv)\/([A-Za-z0-9_-]+)/)?.[1];
-            if (!shortcode) throw new Error('Invalid Instagram URL');
+            // Extract shortcode from URL (supports posts, reels, tv, and stories)
+            let shortcode = url.match(/(?:p|reel|tv)\/([A-Za-z0-9_-]+)/)?.[1];
+
+            // Check if it's a story URL (e.g., /stories/username/story_id)
+            if (!shortcode) {
+                const storyMatch = url.match(/stories\/[^\/]+\/(\d+)/);
+                if (storyMatch) {
+                    // Instagram Stories require authentication - throw error for client-side
+                    throw new Error('Instagram Stories require authentication. Our service currently only supports public posts, Reels, and IGTV videos.');
+                }
+            }
+
+            if (!shortcode) throw new Error('Invalid Instagram URL - unable to extract shortcode or story ID');
 
             // Method 1: Try Instagram's public GraphQL endpoint
             try {

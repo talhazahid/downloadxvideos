@@ -1,6 +1,47 @@
+# Allow all search engines to crawl the site
 User-agent: *
 Allow: /
-Disallow: /api/
-Disallow: /downloads/
+Allow: /*.html$
+Allow: /about.html
+Allow: /privacy.html
+Allow: /terms.html
+Allow: /index.html
 
-Sitemap: https://yourdomain.com/sitemap.xml
+# Disallow sensitive directories
+Disallow: /downloads/
+Disallow: /thumbnails/
+Disallow: /node_modules/
+Disallow: /api/
+Disallow: /*.js$
+Disallow: /*.css$
+Disallow: /admin/
+Disallow: /tiktok-downloader.html
+Disallow: /articles/tiktok-*.html
+
+# Block AI crawlers that don't respect copyright
+User-agent: GPTBot
+Disallow: /
+
+User-agent: ChatGPT-User
+Disallow: /
+
+User-agent: CCBot
+Disallow: /
+
+User-agent: anthropic-ai
+Disallow: /
+
+User-agent: Claude-Web
+Disallow: /
+
+User-agent: Googlebot
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+# Crawl delay (optional - adjust based on server capacity)
+Crawl-delay: 1
+
+# Sitemap locations
+Sitemap: https://savevideoz.com/sitemap.xml

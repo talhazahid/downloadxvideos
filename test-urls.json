@@ -1,0 +1,45 @@
+{
+  "comment": "Test URLs for platform health monitoring - UPDATE THESE WITH VALID URLS",
+  "urls": {
+    "instagram": {
+      "url": "https://www.instagram.com/reel/DTgEsUmgclk/",
+      "note": "Working - tested",
+      "updated": "2026-01-29"
+    },
+    "tiktok": {
+      "url": "https://www.tiktok.com/@zachking/video/7031103738046680326",
+      "note": "Update with a recent viral TikTok",
+      "updated": "2026-01-29"
+    },
+    "linkedin": {
+      "url": "https://www.linkedin.com/posts/satyanadella_ai-copilot-activity-7150000000000000000-abcd",
+      "note": "Update with a public LinkedIn post with video",
+      "updated": "2026-01-29"
+    },
+    "facebook": {
+      "url": "https://www.facebook.com/watch/?v=1234567890",
+      "note": "Update with a public Facebook video",
+      "updated": "2026-01-29"
+    },
+    "twitter": {
+      "url": "https://twitter.com/SpaceX/status/1700000000000000000",
+      "note": "Update with a recent SpaceX or NASA video tweet",
+      "updated": "2026-01-29"
+    },
+    "bilibili": {
+      "url": "https://www.bilibili.com/video/BV1234567890/",
+      "note": "Update with a popular Bilibili video",
+      "updated": "2026-01-29"
+    },
+    "dailymotion": {
+      "url": "https://www.dailymotion.com/video/x8abcde",
+      "note": "Update with a popular Dailymotion video",
+      "updated": "2026-01-29"
+    },
+    "twitch": {
+      "url": "https://clips.twitch.tv/BetterCloudySandpiperPRChase",
+      "note": "Twitch clips change - update with a popular recent clip",
+      "updated": "2026-01-29"
+    }
+  }
+}

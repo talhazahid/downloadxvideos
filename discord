@@ -1,0 +1,16 @@
+• Yes — I wired Discord notifications for user‑facing errors on the VPS.
+                                                                                                                                                                                                  
+  I updated /home/ubuntu/savevideospk/server.js to send Discord webhook alerts when users hit errors on:                                                                                          
+                                                                                                                                                                                                  
+  - POST /api/video/info                                                                                                                                                                          
+  - POST /api/video/download                                                                                                                                                                      
+                                                                                                                                                                                                  
+  Each alert includes endpoint, status, platform, URL, error, IP, user‑agent, and (for downloads) quality/format/downloadId. There’s a built‑in cooldown (default 5 minutes per error signature)  
+  via DISCORD_ALERT_COOLDOWN_MS, and you can disable with DISCORD_ALERTS_ENABLED=false if needed. The server was restarted with pm2 restart server.                                               
+                                                                                                                                                                                                  
+  If you want, I can:                                                                                                                                                                             
+                                                                                                                                                                                                  
+  1. Trigger a test alert (node /home/ubuntu/savevideospk/test-discord.js) or simulate an error to verify delivery.                                                                               
+  2. Filter alerts to only 5xx errors or include rate‑limit (429) events.                                                                                                                         
+
+  Note: cleanup of temporary local patch scripts was blocked by policy, so those files may still be in D:\Projects\Personal Work\Savevideospk\.   

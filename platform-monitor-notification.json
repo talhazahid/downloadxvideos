@@ -1,0 +1,50 @@
+{
+  "timestamp": "2026-01-25T09:43:44.519Z",
+  "totalTests": 8,
+  "totalPassed": 4,
+  "totalFailed": 8,
+  "issuesFound": 1,
+  "fixesApplied": 0,
+  "platforms": {
+    "tiktok": {
+      "passed": 4,
+      "failed": 0,
+      "status": "healthy"
+    },
+    "instagram": {
+      "passed": 0,
+      "failed": 2,
+      "status": "issues"
+    },
+    "facebook": {
+      "passed": 0,
+      "failed": 1,
+      "status": "issues"
+    },
+    "twitter": {
+      "passed": 0,
+      "failed": 1,
+      "status": "issues"
+    },
+    "linkedin": {
+      "passed": 0,
+      "failed": 1,
+      "status": "issues"
+    },
+    "dailymotion": {
+      "passed": 0,
+      "failed": 1,
+      "status": "issues"
+    },
+    "twitch": {
+      "passed": 0,
+      "failed": 1,
+      "status": "issues"
+    },
+    "bilibili": {
+      "passed": 0,
+      "failed": 1,
+      "status": "issues"
+    }
+  }
+}

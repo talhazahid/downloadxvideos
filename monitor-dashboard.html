@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Platform Monitor Dashboard</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f5f7fa;
+            padding: 2rem;
+            color: #333;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        h1 {
+            color: #667eea;
+            margin-bottom: 2rem;
+            font-size: 2rem;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+
+        .stat-card {
+            background: white;
+            padding: 1.5rem;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        .stat-card h3 {
+            font-size: 0.875rem;
+            color: #666;
+            margin-bottom: 0.5rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .stat-card .value {
+            font-size: 2rem;
+            font-weight: 700;
+            color: #667eea;
+        }
+
+        .stat-card.success .value {
+            color: #27ae60;
+        }
+
+        .stat-card.error .value {
+            color: #e74c3c;
+        }
+
+        .platform-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+
+        .platform-card {
+            background: white;
+            padding: 1.5rem;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            border-left: 4px solid #667eea;
+        }
+
+        .platform-card.healthy {
+            border-left-color: #27ae60;
+        }
+
+        .platform-card.issues {
+            border-left-color: #e74c3c;
+        }
+
+        .platform-card h3 {
+            margin-bottom: 1rem;
+            font-size: 1.25rem;
+        }
+
+        .platform-stats {
+            display: flex;
+            gap: 1rem;
+            margin-bottom: 1rem;
+        }
+
+        .platform-stats span {
+            padding: 0.5rem 1rem;
+            border-radius: 4px;
+            font-size: 0.875rem;
+            font-weight: 600;
+        }
+
+        .platform-stats .pass {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .platform-stats .fail {
+            background: #f8d7da;
+            color: #721c24;
+        }
+
+        .issues-section {
+            background: white;
+            padding: 1.5rem;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            margin-bottom: 2rem;
+        }
+
+        .issues-section h2 {
+            margin-bottom: 1rem;
+            color: #667eea;
+        }
+
+        .issue-item {
+            padding: 1rem;
+            background: #f8f9fa;
+            border-radius: 4px;
+            margin-bottom: 0.5rem;
+        }
+
+        .issue-item h4 {
+            margin-bottom: 0.5rem;
+            color: #e74c3c;
+        }
+
+        .fixes-section {
+            background: white;
+            padding: 1.5rem;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        .fixes-section h2 {
+            margin-bottom: 1rem;
+            color: #667eea;
+        }
+
+        .fix-item {
+            padding: 1rem;
+            background: #d4edda;
+            border-radius: 4px;
+            margin-bottom: 0.5rem;
+            border-left: 3px solid #27ae60;
+        }
+
+        .fix-item.priority-high {
+            background: #fff3cd;
+            border-left-color: #ffc107;
+        }
+
+        .timestamp {
+            color: #666;
+            font-size: 0.875rem;
+            margin-bottom: 2rem;
+        }
+
+        .error-list {
+            margin-top: 0.5rem;
+            font-size: 0.875rem;
+            color: #666;
+        }
+
+        .error-list li {
+            margin-left: 1.5rem;
+            margin-bottom: 0.25rem;
+        }
+
+        .refresh-btn {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 0.75rem 1.5rem;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 1rem;
+            margin-bottom: 2rem;
+        }
+
+        .refresh-btn:hover {
+            background: #5568d3;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔍 Platform Monitor Dashboard</h1>
+        <button class="refresh-btn" onclick="location.reload()">🔄 Refresh Data</button>
+
+        <div id="timestamp" class="timestamp"></div>
+
+        <div class="stats">
+            <div class="stat-card">
+                <h3>Total Tests</h3>
+                <div class="value" id="totalTests">0</div>
+            </div>
+            <div class="stat-card success">
+                <h3>Passed</h3>
+                <div class="value" id="totalPassed">0</div>
+            </div>
+            <div class="stat-card error">
+                <h3>Failed</h3>
+                <div class="value" id="totalFailed">0</div>
+            </div>
+            <div class="stat-card">
+                <h3>Fixes Applied</h3>
+                <div class="value" id="fixesApplied">0</div>
+            </div>
+        </div>
+
+        <div id="platformGrid" class="platform-grid"></div>
+
+        <div id="issuesSection" class="issues-section" style="display: none;">
+            <h2>🔴 Issues Detected</h2>
+            <div id="issuesList"></div>
+        </div>
+
+        <div id="fixesSection" class="fixes-section" style="display: none;">
+            <h2>🔧 Available Fixes</h2>
+            <div id="fixesList"></div>
+        </div>
+    </div>
+
+    <script>
+        async function loadResults() {
+            try {
+                const response = await fetch('/platform-test-results.json');
+                const data = await response.json();
+                displayResults(data);
+            } catch (error) {
+                console.error('Failed to load results:', error);
+                document.getElementById('timestamp').textContent =
+                    'No test results available. Run: node monitor-with-deploy.js --auto-fix';
+            }
+        }
+
+        function displayResults(data) {
+            // Timestamp
+            document.getElementById('timestamp').textContent =
+                `Last updated: ${new Date(data.timestamp).toLocaleString()}`;
+
+            // Calculate totals
+            let totalTests = 0;
+            let totalPassed = 0;
+            let totalFailed = 0;
+
+            for (const result of Object.values(data.results)) {
+                totalTests += result.success + result.failed;
+                totalPassed += result.success;
+                totalFailed += result.failed;
+            }
+
+            document.getElementById('totalTests').textContent = totalTests;
+            document.getElementById('totalPassed').textContent = totalPassed;
+            document.getElementById('totalFailed').textContent = totalFailed;
+            document.getElementById('fixesApplied').textContent =
+                data.fixResults?.count || 0;
+
+            // Platform cards
+            const platformGrid = document.getElementById('platformGrid');
+            platformGrid.innerHTML = '';
+
+            for (const [key, result] of Object.entries(data.results)) {
+                const card = document.createElement('div');
+                card.className = `platform-card ${result.failed === 0 ? 'healthy' : 'issues'}`;
+
+                let errorsHtml = '';
+                if (result.errors.length > 0) {
+                    errorsHtml = '<ul class="error-list">';
+                    for (const error of result.errors.slice(0, 3)) {
+                        errorsHtml += `<li>${error.error.substring(0, 80)}...</li>`;
+                    }
+                    if (result.errors.length > 3) {
+                        errorsHtml += `<li>...and ${result.errors.length - 3} more</li>`;
+                    }
+                    errorsHtml += '</ul>';
+                }
+
+                card.innerHTML = `
+                    <h3>${result.platform}</h3>
+                    <div class="platform-stats">
+                        <span class="pass">✓ ${result.success} passed</span>
+                        <span class="fail">✗ ${result.failed} failed</span>
+                    </div>
+                    ${errorsHtml}
+                `;
+                platformGrid.appendChild(card);
+            }
+
+            // Issues
+            if (Object.keys(data.issues).length > 0) {
+                document.getElementById('issuesSection').style.display = 'block';
+                const issuesList = document.getElementById('issuesList');
+                issuesList.innerHTML = '';
+
+                for (const [type, issue] of Object.entries(data.issues)) {
+                    const item = document.createElement('div');
+                    item.className = 'issue-item';
+                    item.innerHTML = `
+                        <h4>${type}</h4>
+                        <p><strong>Occurrences:</strong> ${issue.count} across ${issue.platforms.length} platform(s)</p>
+                        <p><strong>Platforms:</strong> ${issue.platforms.join(', ')}</p>
+                        <p><strong>Example:</strong> ${issue.examples[0]}</p>
+                    `;
+                    issuesList.appendChild(item);
+                }
+            }
+
+            // Fixes
+            if (data.fixes && data.fixes.length > 0) {
+                document.getElementById('fixesSection').style.display = 'block';
+                const fixesList = document.getElementById('fixesList');
+                fixesList.innerHTML = '';
+
+                for (const fix of data.fixes) {
+                    const item = document.createElement('div');
+                    item.className = `fix-item priority-${fix.priority}`;
+                    item.innerHTML = `
+                        <h4>${fix.description}</h4>
+                        <p><strong>Priority:</strong> ${fix.priority}</p>
+                        ${fix.file ? `<p><strong>File:</strong> ${fix.file}</p>` : ''}
+                        ${fix.command ? `<p><strong>Command:</strong> ${fix.command}</p>` : ''}
+                        ${fix.note ? `<p><em>${fix.note}</em></p>` : ''}
+                    `;
+                    fixesList.appendChild(item);
+                }
+            }
+        }
+
+        // Load results on page load
+        loadResults();
+
+        // Auto-refresh every 5 minutes
+        setInterval(loadResults, 5 * 60 * 1000);
+    </script>
+</body>
+</html>
