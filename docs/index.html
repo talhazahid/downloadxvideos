@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DownloadXVideos — Fast, Free Video Downloader</title>
+  <meta name="description" content="DownloadXVideos helps you save videos from TikTok, Instagram, Facebook, X (Twitter), Bilibili, Dailymotion and more — fast, free and easy.">
+  <meta name="theme-color" content="#0f172a">
+  <link rel="canonical" href="https://talhazahid.github.io/downloadxvideos/">
+  <meta property="og:title" content="DownloadXVideos — Fast, Free Video Downloader">
+  <meta property="og:description" content="Save videos from your favourite social platforms in a few taps.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://talhazahid.github.io/downloadxvideos/">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #070b17;
+      --bg-soft: #0d1426;
+      --card: rgba(255, 255, 255, 0.055);
+      --card-border: rgba(255, 255, 255, 0.1);
+      --text: #eef2ff;
+      --muted: #9aa8c7;
+      --brand: #7c8cff;
+      --brand-2: #c26bff;
+      --ok: #4ade80;
+    }
+
+    * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background:
+        radial-gradient(900px 520px at 15% -10%, rgba(124, 140, 255, 0.28), transparent 60%),
+        radial-gradient(760px 480px at 92% 6%, rgba(194, 107, 255, 0.22), transparent 62%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+
+    a { color: inherit; }
+
+    .wrap {
+      width: min(1120px, calc(100% - 40px));
+      margin: 0 auto;
+    }
+
+    header {
+      padding: 22px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      background: rgba(7, 11, 23, 0.66);
+      backdrop-filter: blur(14px);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      text-decoration: none;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      font-size: 1.12rem;
+    }
+
+    .logo {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(135deg, var(--brand), var(--brand-2));
+      box-shadow: 0 10px 30px rgba(124, 140, 255, 0.35);
+    }
+
+    .logo svg { width: 21px; height: 21px; }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      font-size: 0.94rem;
+    }
+
+    .nav-links a {
+      color: var(--muted);
+      text-decoration: none;
+      transition: color 0.2s ease;
+    }
+
+    .nav-links a:hover { color: var(--text); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      padding: 12px 20px;
+      border-radius: 12px;
+      border: 1px solid transparent;
+      font-weight: 700;
+      font-size: 0.95rem;
+      text-decoration: none;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+      cursor: pointer;
+    }
+
+    .btn:hover { transform: translateY(-1px); }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--brand), var(--brand-2));
+      color: #fff;
+      box-shadow: 0 14px 34px rgba(124, 140, 255, 0.33);
+    }
+
+    .btn-ghost {
+      background: rgba(255, 255, 255, 0.045);
+      border-color: var(--card-border);
+      color: var(--text);
+    }
+
+    .hero {
+      padding: 82px 0 58px;
+      text-align: center;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--card-border);
+      background: rgba(255, 255, 255, 0.045);
+      color: var(--muted);
+      font-size: 0.82rem;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--ok);
+      box-shadow: 0 0 12px rgba(74, 222, 128, 0.8);
+    }
+
+    h1 {
+      margin: 22px auto 18px;
+      max-width: 900px;
+      font-size: clamp(2.35rem, 6vw, 4.35rem);
+      line-height: 1.06;
+      letter-spacing: -0.045em;
+      font-weight: 850;
+    }
+
+    .gradient-text {
+      background: linear-gradient(120deg, #aeb8ff 0%, #e2b4ff 55%, #ffd3a5 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .hero p {
+      margin: 0 auto;
+      max-width: 690px;
+      color: var(--muted);
+      font-size: clamp(1rem, 1.9vw, 1.18rem);
+    }
+
+    .hero-actions {
+      margin-top: 30px;
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .platforms {
+      margin: 48px auto 0;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      max-width: 860px;
+    }
+
+    .chip {
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid var(--card-border);
+      color: #c8d1e8;
+      font-size: 0.86rem;
+      font-weight: 600;
+    }
+
+    section { padding: 34px 0; }
+
+    .section-head {
+      text-align: center;
+      margin-bottom: 34px;
+    }
+
+    h2 {
+      margin: 0 0 10px;
+      font-size: clamp(1.6rem, 3.4vw, 2.35rem);
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+    }
+
+    .section-head p {
+      margin: 0 auto;
+      max-width: 620px;
+      color: var(--muted);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 16px;
+    }
+
+    .card {
+      padding: 24px;
+      border-radius: 18px;
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.18);
+    }
+
+    .icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      margin-bottom: 16px;
+      background: rgba(124, 140, 255, 0.14);
+      border: 1px solid rgba(124, 140, 255, 0.24);
+      color: #b9c3ff;
+      font-size: 1.2rem;
+    }
+
+    .card h3 {
+      margin: 0 0 8px;
+      font-size: 1.06rem;
+      letter-spacing: -0.01em;
+    }
+
+    .card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.94rem;
+    }
+
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 16px;
+      counter-reset: step;
+    }
+
+    .step {
+      position: relative;
+      padding: 26px 22px 22px;
+      border-radius: 18px;
+      background: var(--card);
+      border: 1px solid var(--card-border);
+    }
+
+    .step::before {
+      counter-increment: step;
+      content: counter(step);
+      display: grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      margin-bottom: 14px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--brand), var(--brand-2));
+      font-weight: 800;
+      font-size: 0.92rem;
+      color: #fff;
+    }
+
+    .step h3 { margin: 0 0 7px; font-size: 1.02rem; }
+    .step p { margin: 0; color: var(--muted); font-size: 0.93rem; }
+
+    .privacy-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 26px;
+      padding: 30px;
+      border-radius: 20px;
+      background:
+        linear-gradient(135deg, rgba(124, 140, 255, 0.15), rgba(194, 107, 255, 0.1)),
+        var(--card);
+      border: 1px solid rgba(124, 140, 255, 0.22);
+      flex-wrap: wrap;
+    }
+
+    .privacy-card h2 { margin: 0 0 6px; font-size: 1.5rem; }
+    .privacy-card p { margin: 0; color: var(--muted); max-width: 620px; }
+
+    footer {
+      margin-top: 42px;
+      padding: 28px 0 40px;
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .footer-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+
+    .footer-links {
+      display: flex;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+
+    .footer-links a {
+      text-decoration: none;
+      color: var(--muted);
+    }
+
+    .footer-links a:hover { color: var(--text); }
+
+    @media (max-width: 720px) {
+      .nav-links { gap: 14px; }
+      .nav-links a:not(.btn) { display: none; }
+      .hero { padding-top: 58px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="./">
+        <span class="logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3v12"></path>
+            <path d="m7 10 5 5 5-5"></path>
+            <path d="M4 21h16"></path>
+          </svg>
+        </span>
+        DownloadXVideos
+      </a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="#features">Features</a>
+        <a href="#how">How it works</a>
+        <a href="privacy.html">Privacy</a>
+        <a class="btn btn-primary" href="privacy.html">Privacy Policy</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="wrap hero">
+      <span class="pill"><span class="dot"></span> Free · No account required</span>
+      <h1>Save videos from your favourite platforms, <span class="gradient-text">in seconds.</span></h1>
+      <p>DownloadXVideos is a fast, simple video downloader for your phone. Paste a link, choose your quality, and keep the videos you love — without the hassle.</p>
+
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="#features">Explore features</a>
+        <a class="btn btn-ghost" href="privacy.html">Read our privacy policy</a>
+      </div>
+
+      <div class="platforms" aria-label="Supported platforms">
+        <span class="chip">TikTok</span>
+        <span class="chip">Instagram</span>
+        <span class="chip">Facebook</span>
+        <span class="chip">X / Twitter</span>
+        <span class="chip">Bilibili</span>
+        <span class="chip">Dailymotion</span>
+        <span class="chip">Twitch</span>
+        <span class="chip">LinkedIn</span>
+      </div>
+    </div>
+
+    <section id="features">
+      <div class="wrap">
+        <div class="section-head">
+          <h2>Everything you need to save videos</h2>
+          <p>Simple by design, fast where it matters, and respectful of your privacy.</p>
+        </div>
+
+        <div class="grid">
+          <article class="card">
+            <div class="icon" aria-hidden="true">⚡</div>
+            <h3>Fast downloads</h3>
+            <p>Grab video details quickly and download supported videos without unnecessary steps.</p>
+          </article>
+
+          <article class="card">
+            <div class="icon" aria-hidden="true">🎬</div>
+            <h3>Quality options</h3>
+            <p>Pick the resolution or audio format that fits your device and data plan.</p>
+          </article>
+
+          <article class="card">
+            <div class="icon" aria-hidden="true">📱</div>
+            <h3>Made for mobile</h3>
+            <p>A clean Android experience with progress tracking and a simple downloads list.</p>
+          </article>
+
+          <article class="card">
+            <div class="icon" aria-hidden="true">🔒</div>
+            <h3>Privacy first</h3>
+            <p>No account needed. We do not sell your personal information. Read the full policy anytime.</p>
+          </article>
+
+          <article class="card">
+            <div class="icon" aria-hidden="true">🌍</div>
+            <h3>Many platforms</h3>
+            <p>Supports popular social and video platforms, with more being added over time.</p>
+          </article>
+
+          <article class="card">
+            <div class="icon" aria-hidden="true">🆓</div>
+            <h3>Free to use</h3>
+            <p>DownloadXVideos is free and supported by ads, so you can keep saving videos.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="how">
+      <div class="wrap">
+        <div class="section-head">
+          <h2>How it works</h2>
+          <p>Three simple steps from link to saved video.</p>
+        </div>
+
+        <div class="steps">
+          <div class="step">
+            <h3>Copy the link</h3>
+            <p>Open the video you want on TikTok, Instagram, Facebook, X, or another supported platform and copy its URL.</p>
+          </div>
+          <div class="step">
+            <h3>Paste it in the app</h3>
+            <p>Open DownloadXVideos, paste the link, and let the app fetch the available video options.</p>
+          </div>
+          <div class="step">
+            <h3>Choose and download</h3>
+            <p>Select the quality you want and tap download. Your file is saved to your device.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <div class="privacy-card">
+          <div>
+            <h2>Your privacy matters</h2>
+            <p>Learn what information DownloadXVideos processes, how advertising works, and the choices you have.</p>
+          </div>
+          <a class="btn btn-primary" href="privacy.html">Open Privacy Policy</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap footer-inner">
+      <span>&copy; <span id="year">2026</span> DownloadXVideos. All rights reserved.</span>
+      <div class="footer-links">
+        <a href="privacy.html">Privacy Policy</a>
+        <a href="app-ads.txt">app-ads.txt</a>
+        <a href="https://github.com/talhazahid/downloadxvideos" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    document.getElementById("year").textContent = new Date().getFullYear();
+  </script>
+</body>
+</html>
